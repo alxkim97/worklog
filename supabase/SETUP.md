@@ -219,3 +219,20 @@ apps' friends). No SQL needed; two more Vercel variables:
 
 You must have added the Official Account as a friend. Redeploy after adding
 the variables, then in the desktop app: Settings → Reminders → LINE → Send a test.
+
+## Orbit chat (v2.11, `api/orbit.js`)
+
+Message the Orbit account ("today", "next week", "banocinoral", "help") and
+it answers with a card. Read-only; it answers only `LINE_USER_ID` and ignores
+everyone else, so the account's other friends (Lotto Tracker) are unaffected.
+
+| Name | Value |
+|---|---|
+| `LINE_CHANNEL_SECRET` | LINE Developers → the channel → Basic settings → **Channel secret** |
+
+Then:
+1. LINE Developers → Messaging API → Webhook URL = `https://worklog-mauve.vercel.app/api/orbit`,
+   **Verify** (must say Success), **Use webhook** on.
+2. LINE Official Account Manager (manager.line.biz) → the account → Settings →
+   Response settings: **Webhook** on, **Auto-response** off (otherwise the
+   canned reply comes too).

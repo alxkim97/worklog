@@ -33,7 +33,8 @@ Read and edit the live data from a terminal, the same shape as Coin's
   **Dry run unless `--apply`.** Applied changes are logged with their old values
   in `cli-log/changes.jsonl` (gitignored); `undo [n] --apply` reverses one.
 - Plan rows from the sheet: only status, notes, remind_days and checklist can change; they can't be deleted.
-- Orbit: `digest [--test] --apply`, `line '<text>' --apply` (through `api/digest` / `api/line-push`).
+- Orbit: `digest [--test] --apply`, `line '<text>' --apply` (through `api/digest` / `api/line-push`),
+  `ask '<message>' [--date D] [--apply]` (what Orbit chat would answer, from live data; `--apply` pushes the card).
 - Ids: the 8-character `#short` id printed in the output, or the full uuid.
 
 **Bump `version` in package.json on every change** — it's shown in the app
@@ -52,6 +53,11 @@ Google Sheet "PLAN" ──(api/sync-sheet, Vercel: daily cron + on app open)─�
   writes sheet-owned columns, so your status/notes on sheet rows survive syncs;
   rows that vanish from the sheet get `sheet_removed_at` instead of lingering.
 - `api/sync-sheet.js` — the Vercel function (cron or signed-in member).
+- `api/orbit.js` — the Orbit LINE account's webhook: Alex sends "today",
+  "next week", "banocinoral"… and gets a card back (Reply API, read-only).
+  Signed calls only (`LINE_CHANNEL_SECRET`), answers `LINE_USER_ID` only; the
+  account is shared with Lotto Tracker's Broadcasts. Keywords in `lib/orbit.js`,
+  loading in `lib/orbitData.js`.
 - `src/` — the app. `main.js` (shell, routing, events), `views/` (Today, Week,
   Month, PV lots, Settings, Search), `editor.js` (task modal / bottom sheet),
   `store.js` (state + selectors), `data.js` (Supabase), `demoData.js`.

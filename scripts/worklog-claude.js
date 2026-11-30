@@ -16,12 +16,16 @@
 //   Write (add --apply to do it): add '<json>' · edit <id> '<json>' · delete <id>
 //          set-status <id> <status> · note-add <date> '<text>' · note-delete <id>
 //          tick <id> <item no.> [--untick] · remind <id> <off|default|days> · undo [<log no.>]
-//   Orbit (add --apply to send): digest [--test] · line '<text>'
+//   Orbit (add --apply to send): digest [--test] · line '<text>' · ask '<message>' [--date D]
 //   Any read takes --json.
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { adminClient, WEB } from '../lib/server.js'
+import { adminClient, bangkokToday, WEB } from '../lib/server.js'
+import { parse as parseOrbit, need as orbitNeed, answer as orbitAnswer } from '../lib/orbit.js'
+import { loadFor } from '../lib/orbitData.js'
+import { toPlain } from '../lib/messages.js'
+import { card, flexMessage } from '../lib/lineCards.js'
 import { today, addDays, weekStart, weekday } from '../src/dates.js'
 import { autoDone, isOpen, isSheet, pvLots, searchTasks } from '../lib/rd.js'
 import { diffPlan, changeText } from '../lib/planDiff.js'
@@ -349,6 +353,23 @@ const commands = {
     if (!text) throw new Usage("line '<text>'")
     if (!flags.apply) { console.log(`DRY RUN — would send to LINE (Orbit):\n  ${text}\nRe-run with --apply to send.`); return }
     console.log(JSON.stringify(await orbit('/api/line-push', { text })))
+  },
+
+  // What Orbit chat would answer, built here from live data (same code as
+  // api/orbit.js). --apply pushes the card to LINE through api/line-push.
+  async ask({ pos, flags }) {
+    const text = pos.join(' ').trim()
+    if (!text) throw new Usage("ask '<message>' [--date YYYY-MM-DD] [--apply]")
+    const day = flags.date ? checkDate(flags.date) : bangkokToday()
+    const intent = parseOrbit(text, day)
+    const n = orbitNeed(intent, day)
+    const rows = Object.keys(n).length ? await loadFor(db(), n) : []
+    const m = orbitAnswer(intent, rows, day)
+    if (JSON_OUT) { console.log(JSON.stringify({ intent, model: m, message: flexMessage(m) })); return }
+    const p = toPlain(m)
+    console.log(`→ ${JSON.stringify(intent)} · ${rows.length} rows\n${p.title}\n${p.body}\n\nNotification: ${m.alt}`)
+    if (!flags.apply) { console.log('\nDRY RUN — re-run with --apply to send this card to LINE.'); return }
+    console.log(JSON.stringify(await orbit('/api/line-push', { flex: card(m), altText: m.alt })))
   },
 }
 
