@@ -41,8 +41,10 @@ export function renderWeek({ isPhone } = {}) {
   const isEmpty = c => !c.items.length && !c.prod.length && !c.notes.length
   // Empty weekend days shrink to a narrow strip so the working days get the width.
   const cols = days.map((d, i) => isWeekend(d) && isEmpty(content[i]) ? 'minmax(56px, .3fr)' : 'minmax(0, 1fr)').join(' ')
-  const layer = { all: 'All production', pv: 'PV + R&D line', off: 'Mine only' }[state.prefs.production]
-  const open = !!state.prefs.weekProd
+  const layer = { all: 'All production', pv: 'PV + R&D line', sheet: 'Production only', off: 'Mine only' }[state.prefs.production]
+  // Production layer: the production runs are the point, so they start open.
+  const prodOnly = state.prefs.production === 'sheet'
+  const open = !!state.prefs.weekProd || prodOnly
   return `
     <div class="print-head"><b>WorkLog · Week ${esc(weekTitle())} ${s.slice(0, 4)}</b><span>${esc(layer)} · printed ${esc(new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span></div>
     <div class="board${open ? ' prod-open' : ''}" style="--week-cols:${cols}">
@@ -63,7 +65,7 @@ export function renderWeek({ isPhone } = {}) {
               ${ghostsOn(d).map(ghostCard).join('')}
               ${items.map(card).join('')}
               ${notes.map(n => `<div class="note-pill">${icon('note', 13)} ${esc(n.content)}</div>`).join('')}
-              ${emptyDay ? `<p class="col-empty">${weekend ? '—' : 'Nothing for R&amp;D'}</p>` : ''}
+              ${emptyDay ? `<p class="col-empty">${weekend ? '—' : prodOnly ? 'No production' : 'Nothing for R&amp;D'}</p>` : ''}
             </div>
             ${prod.length ? `
               <button type="button" class="col-prod" data-act="week-prod" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} production">
@@ -109,7 +111,7 @@ function renderPhonePlan() {
         <div class="pevs">
           ${items.map(block).join('')}
           ${notes.map(n => `<div class="note-pill">${icon('note', 13)} ${esc(n.content)}</div>`).join('')}
-          ${prod.length ? `<details class="prod-fold"><summary>${icon('factory', 14)} Production <b>${prod.length}</b><span class="fold-dots">${deptDots(prod)}</span></summary>${productionBlock(prod)}</details>` : ''}
+          ${prod.length ? `<details class="prod-fold"${state.prefs.production === 'sheet' ? ' open' : ''}><summary>${icon('factory', 14)} Production <b>${prod.length}</b><span class="fold-dots">${deptDots(prod)}</span></summary>${productionBlock(prod)}</details>` : ''}
           ${nothing ? '<p class="col-empty">Nothing planned</p>' : ''}
         </div>
       </section>`

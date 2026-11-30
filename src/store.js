@@ -1,13 +1,13 @@
 // App state + the selectors every view shares.
 import { today, addDays } from './dates.js'
 import { DEPTS, deptRank, STEPS } from '../lib/depts.js'
-import { isSheet, isRdLine, isOpen, startOf, onDay, pvLots as sharedPvLots, searchTasks as sharedSearch } from '../lib/rd.js'
+import { isSheet, isRdLine, isOpen, startOf, onDay, pvLots as sharedPvLots, searchResults as sharedResults } from '../lib/rd.js'
 
 const PREFS_KEY = 'wl_prefs'
 const CACHE_KEY = 'wl_cache'
 
 const defaultPrefs = {
-  production: 'all',           // all | pv | off — how much of the sheet to layer in
+  production: 'all',           // all | pv | sheet | off — how much of the sheet to layer in
   hiddenDepts: [],             // dept keys switched off
   theme: 'system',             // system | light | dark
   planMode: 'week',            // the Plan view's last mode: week | month
@@ -44,6 +44,9 @@ export const state = {
   sumCursor: today(),          // anchor date for the R&D Summary (month or year)
   selected: today(),           // selected day in month view
   search: '',
+  searchKind: null,            // Search chips: null (all) | mine | rd | prod
+  searchWhen: 'all',           // all | upcoming | past
+  prevView: null,              // where Esc on an empty Search goes back to
   showChanges: false,          // plan changes drawn on the calendar (ghosts + lot strip)
   changeFocus: null,           // the lot (name|lot) picked in the strip
   widgetOpen: false,           // desktop: the month widget is pinned
@@ -77,9 +80,9 @@ export const isOverdue = t => isTracked(t) && isOpen(t) && !!t.due_date && t.due
 
 export function visible(t) {
   if (state.prefs.hiddenDepts.includes(t.section || 'other')) return false
-  if (isProduction(t)) return state.prefs.production === 'all' || (state.prefs.production === 'pv' && isRdLine(t))
+  if (isProduction(t)) return ['all', 'sheet'].includes(state.prefs.production) || (state.prefs.production === 'pv' && isRdLine(t))
   if (isSheet(t)) return state.prefs.production !== 'off'
-  return true
+  return state.prefs.production !== 'sheet'
 }
 
 const STATUS_RANK = { in_progress: 0, pending: 1, deferred: 2, done: 3 }
@@ -131,4 +134,4 @@ export function counts() {
 
 // PV lots and search: shared logic in lib/rd.js (also used by the CLI).
 export const pvLots = () => sharedPvLots(state.tasks, today())
-export const searchTasks = q => sharedSearch(state.tasks, q)
+export const searchResults = () => sharedResults(state.tasks, state.search, { kind: state.searchKind, when: state.searchWhen, today: today() })

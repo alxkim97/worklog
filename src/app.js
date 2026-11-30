@@ -200,11 +200,13 @@ const periodTools = () => state.view === 'week'
   : state.view === 'summary' ? `<button class="icon-btn" data-act="print" title="Print or save this summary as PDF" aria-label="Print summary">${icon('printer', 18)}</button>
       <button class="btn soft small report-btn" data-act="report" title="A Markdown report for a day or range">${icon('doc', 15)} Make report</button>` : ''
 
-// Values stay all / pv / off in prefs.production; only the words changed.
-const LAYERS = [['all', 'Full plan'], ['pv', 'R&D work'], ['off', 'My tasks']]
+// prefs.production: all | pv | sheet (production only, own tasks hidden) | off.
+const LAYERS = [['all', 'Full plan'], ['pv', 'R&D work'], ['sheet', 'Production'], ['off', 'My tasks']]
+// Phone: four options have to fit beside the Today button.
+const LAYERS_SHORT = [['all', 'All'], ['pv', 'R&D'], ['sheet', 'Production'], ['off', 'Mine']]
 const layerToggle = () => isPlan(state.view) ? `
   <div class="seg small" title="What the calendar shows">
-    ${LAYERS.map(([v, l]) => `<button type="button" class="${state.prefs.production === v ? 'on' : ''}" data-act="layer" data-value="${v}">${l}</button>`).join('')}
+    ${(isPhone() ? LAYERS_SHORT : LAYERS).map(([v, l]) => `<button type="button" class="${state.prefs.production === v ? 'on' : ''}" data-act="layer" data-value="${v}">${l}</button>`).join('')}
   </div>` : ''
 
 function syncButton(compact) {
@@ -408,6 +410,7 @@ PHONE.addEventListener('change', render)
 function setView(view) {
   if (view === 'plan') view = state.prefs.planMode === 'month' ? 'month' : 'week'
   if (isPlan(view) && state.prefs.planMode !== view) savePrefs({ planMode: view })
+  if (view === 'search' && state.view !== 'search') state.prevView = state.view
   state.view = view
   if (isPlan(view)) state.cursor = state.cursor || today()
   render()
@@ -512,6 +515,9 @@ async function onClick(e) {
       return openDay(date)
     case 'day': state.view = 'month'; state.cursor = date; state.selected = date; return render()
     case 'layer': savePrefs({ production: value }); return render()
+    case 'search-kind': state.searchKind = state.searchKind === value ? null : value; return render()
+    case 'search-when': state.searchWhen = value; return render()
+    case 'search-reset': state.searchKind = null; state.searchWhen = 'all'; return render()
     case 'line': savePrefs({ line: value === 'on' }); return render()
     case 'login':
       try { state.loginOpen = await window.electronAPI.login.set(value === 'on') } catch (err) { toast(err.message) }
@@ -691,7 +697,7 @@ root.addEventListener('input', e => {
   state.search = e.target.value
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
-    if (state.search.trim() && state.view !== 'search') state.view = 'search'
+    if (state.search.trim() && state.view !== 'search') { state.prevView = state.view; state.view = 'search' }
     render()
   }, 120)
 })
@@ -703,7 +709,7 @@ const textEntry = el => !!el?.closest?.('textarea, [contenteditable], select') |
   (el?.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(el.type))
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (closeTopModal()) return; if (state.view === 'search') { state.search = ''; setView('plan') } return }
+  if (e.key === 'Escape') { if (closeTopModal()) return; if (state.view === 'search') { if (state.search) { state.search = ''; render() } else setView(state.prevView || 'plan') } return }
   const k = e.key.toLowerCase()
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y') && state.member) {
     if (textEntry(e.target) || readOnly) return
