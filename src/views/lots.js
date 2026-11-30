@@ -2,6 +2,7 @@ import { pvLots } from '../store.js'
 import { today, shortDate, relDay } from '../dates.js'
 import { deptColor, deptLabel, statusButton, empty, clFlag } from '../components.js'
 import { esc } from '../ui.js'
+import { sheetNote } from '../../lib/rd.js'
 
 export function renderLots() {
   const lots = pvLots()
@@ -35,7 +36,7 @@ function lotCard(l) {
           <li class="step s-${s.status}${s.due_date < t && s.status !== 'done' ? ' late' : ''}" style="--c:${deptColor(s.section)}">
             ${statusButton(s)}
             <button type="button" class="step-body" data-act="open" data-id="${s.id}">
-              <span class="step-name">${esc(s.step || deptLabel(s.section))}</span>
+              <span class="step-name">${esc(s.step || deptLabel(s.section))}${sheetNote(s) ? ` <span class="muted small">· ${esc(sheetNote(s))}</span>` : ''}</span>
               ${clFlag(s)}<span class="step-date">${esc(shortDate(s.due_date))}</span>
             </button>
           </li>`).join('')}

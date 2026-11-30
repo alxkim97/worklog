@@ -7,7 +7,7 @@
 // count on the day they were marked done (done_at).
 // Pure functions (no state import) so they can be tested in Node.
 
-import { isSheet, isRdLine, nameOf as cleanName } from '../lib/rd.js'
+import { isSheet, isRdLine, nameOf as cleanName, lotName } from '../lib/rd.js'
 
 const pad = n => String(n).padStart(2, '0')
 const localDay = iso => { if (!iso) return null; const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
@@ -52,7 +52,7 @@ export function summarize(tasks, from, to, todayStr) {
     if (!byMonth.has(m)) byMonth.set(m, Object.fromEntries(CATS.map(c => [c.key, 0])))
     byMonth.get(m)[e.cat]++
     if (e.cat === 'pv') {
-      const name = cleanName(t)
+      const name = lotName(t)
       const key = `${name}|${t.lot_number || ''}`
       if (!lots.has(key)) lots.set(key, { name, lot: t.lot_number || null, steps: [] })
       lots.get(key).steps.push({ id: t.id, step: t.step || null, section: t.section, day: e.day })

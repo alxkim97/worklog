@@ -5,7 +5,6 @@
 import { state } from './store.js'
 import { flexMessage } from '../lib/lineCards.js'
 import { reminderMessage, planChangeMessage } from '../lib/messages.js'
-import { today } from './dates.js'
 
 export const lineSender = () => typeof window !== 'undefined' && !!window.electronAPI && location.hash !== '#widget'
 export const lineOn = () => lineSender() && state.prefs.line === true
@@ -36,9 +35,9 @@ export const postDigest = mode => api('/api/digest', { mode })
 // go as one card.
 let queue = []
 let timer = null
-export function queueLine(title, body) {
+export function queueLine(title, body, task) {
   if (!lineOn()) return
-  queue.push({ title, body })
+  queue.push({ title, body, task })
   clearTimeout(timer)
   timer = setTimeout(() => {
     const items = queue
@@ -49,5 +48,5 @@ export function queueLine(title, body) {
 
 export function lineChanges(changes) {
   if (!lineOn() || !changes.length) return
-  postCard(planChangeMessage(changes, today())).catch(e => console.error('LINE:', e.message))
+  postCard(planChangeMessage(changes)).catch(e => console.error('LINE:', e.message))
 }

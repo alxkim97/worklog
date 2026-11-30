@@ -2,7 +2,6 @@
 // last saw (the cached copy) and report what moved for PV steps and R&D-line
 // runs. The diff itself lives in lib/planDiff.js (shared with the CLI).
 import { state } from './store.js'
-import { today } from './dates.js'
 import { notify } from './reminders.js'
 import { planChangeMessage, toPlain } from '../lib/messages.js'
 import { lineChanges } from './line.js'
@@ -29,7 +28,7 @@ export function recordPlanChanges(changes) {
   if (state.prefs.changeAlerts === false) return
   // Grouped by product, the next 14 days listed and later ones as one line:
   // a Windows pop-up (plain text) and, if switched on, a LINE card.
-  const { title, body } = toPlain(planChangeMessage(changes, today()))
+  const { title, body } = toPlain(planChangeMessage(changes))
   notify({ title, body, tag: `plan-${at}`, line: false })
   lineChanges(changes)
 }
