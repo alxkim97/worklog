@@ -1,11 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { Readable } from 'node:stream'
 import { parse, need, answer, lotQuery, matchesLot, quickReply, helpCard } from '../lib/orbit.js'
 import { flexMessage } from '../lib/lineCards.js'
 import { lineSignatureOk } from '../lib/server.js'
-import handler, { isAlex } from '../api/orbit.js'
+import { POST, isAlex } from '../api/orbit.js'
 
 const TODAY = '2026-11-30' // a Monday
 const sheet = o => ({ source: 'sheet', status: 'pending', type: 'production', sheet_path: 'Tablets › Mix', section: 'tablets', ...o })
@@ -149,11 +148,11 @@ test('only Alex’s own text messages are answered', () => {
   assert.ok(!isAlex(ev, ''))
 })
 
+// Signed over the exact bytes, with Thai and odd spacing, as LINE sends them.
 function call(body, sig) {
-  const raw = Buffer.from(JSON.stringify(body))
-  const req = Object.assign(Readable.from([raw]), { method: 'POST', headers: { 'x-line-signature': sig ?? sign(raw) } })
-  const res = { code: 0, status(c) { this.code = c; return this }, json() { return this }, end() { return this } }
-  return handler(req, res).then(() => res.code)
+  const raw = Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
+  const req = new Request('https://worklog-mauve.vercel.app/api/orbit', { method: 'POST', headers: { 'x-line-signature': sig ?? sign(raw) }, body: raw })
+  return POST(req).then(r => r.status)
 }
 
 test('webhook: verify call, strangers, bad signatures', async () => {
@@ -164,6 +163,7 @@ test('webhook: verify call, strangers, bad signatures', async () => {
   Object.assign(process.env, { LINE_CHANNEL_SECRET: SECRET, LINE_USER_ID: 'Ualex', LINE_CHANNEL_TOKEN: 't' })
   try {
     assert.equal(await call({ destination: 'x', events: [] }), 200) // LINE's "Verify" button
+    assert.equal(await call('{"destination":"x",  "events":[] , "note":"วันนี้"}'), 200) // raw bytes, not re-serialised
     const stranger = { type: 'message', replyToken: 'r', message: { type: 'text', text: 'today' }, source: { type: 'user', userId: 'Ucoworker' } }
     assert.equal(await call({ events: [stranger] }), 200)
     assert.equal(fetched, 0) // no reply, no database
