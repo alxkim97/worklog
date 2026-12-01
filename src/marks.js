@@ -24,6 +24,14 @@ export function marks() {
   return cache
 }
 export const resetMarks = () => { cache = null }
+// The marks whose row is still in the plan. A sync can retire a row and make a
+// twin with a new id; the log still names the old id, so its change cards
+// found nothing to highlight on the calendar (2.12.1). The strip, ghosts and
+// the sidebar count all go through this.
+export const liveMarks = tasks => {
+  const live = new Set(tasks.filter(t => !t.sheet_removed_at).map(t => t.id))
+  return [...marks().values()].filter(c => live.has(c.id))
+}
 export const markOf = id => marks().get(id) || null
 
 // Opened: every logged change of that row counts as seen. true = one was showing.

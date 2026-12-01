@@ -7,7 +7,7 @@ import { state, visible, onDay, isTracked, isRdLine, isSheet, byImportance } fro
 import { deptColor, deptLabel, TYPE_BY_KEY, statusLabel, statusButton } from './components.js'
 import { nameOf } from '../lib/rd.js'
 import { checklistProgress } from './checklists.js'
-import { markOf, marks, MARK_LABEL } from './marks.js'
+import { markOf, liveMarks, MARK_LABEL } from './marks.js'
 import { longDate, shortDate } from './dates.js'
 
 export const pvNo = t => { const m = `${t.product_name || ''} ${t.title || ''}`.match(/\bPV\s*(\d+)\b/i); return m ? `PV${m[1]}` : null }
@@ -47,7 +47,7 @@ export const chip = t => `
 // struck through). Not clickable; the real step on its new day keeps its ring.
 export function ghostsOn(d) {
   if (!state.showChanges) return []
-  return [...marks().values()]
+  return liveMarks(state.tasks)
     .filter(c => c.kind === 'moved' && c.from === d && c.to !== d)
     .map(c => ({ c, t: state.tasks.find(x => x.id === c.id) }))
     .filter(g => g.t && visible(g.t))

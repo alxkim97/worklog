@@ -25,7 +25,7 @@ import { postLine, postDigest } from './line.js'
 import { startDigest } from './digest.js'
 import { getSetting, setSetting, fetchView } from './data.js'
 import { readOnly, viewToken, leaveViewMode, newToken } from './viewMode.js'
-import { marks, resetMarks } from './marks.js'
+import { liveMarks, resetMarks } from './marks.js'
 import { upcomingClashes } from './clashes.js'
 import { relHint, relDay } from './dates.js'
 import { nameOf as plainName } from '../lib/rd.js'
@@ -311,7 +311,7 @@ function sideAgenda() {
 function attentionParts() {
   const overdue = state.tasks.filter(x => isTracked(x) && visible(x) && isOpen(x) && x.due_date && x.due_date < today()).sort((a, b) => a.due_date.localeCompare(b.due_date))
   const clashes = upcomingClashes(14).flatMap(({ d, clashes }) => clashes.map(c => ({ d, text: c.text })))
-  const changes = [...marks().values()]
+  const changes = liveMarks(state.tasks)
   const lots = groupChanges(changes)
   return { overdue, clashes, changes, lots, count: overdue.length + clashes.length + lots.length }
 }
@@ -334,7 +334,7 @@ function attentionBody({ overdue, clashes, changes, lots }, phone) {
 const lotColor = g => { const t = state.tasks.find(x => g.ids.includes(x.id)); return deptColorOf(t?.section || 'rd') }
 function changeStrip() {
   if (!state.showChanges || !isPlan(state.view)) return ''
-  const lots = groupChanges([...marks().values()])
+  const lots = groupChanges(liveMarks(state.tasks))
   if (!lots.length) return ''
   return `<div class="chg-strip"><b class="chg-label">Changes</b>${lots.map(g => `
     <button type="button" class="chg-lot${state.changeFocus === g.key ? ' on' : ''}" data-act="change-lot" data-value="${esc(g.key)}" style="--c:${lotColor(g)}" title="${esc(g.name)}: ${esc(g.text)}">
@@ -589,7 +589,7 @@ function toggleCollapsed() {
 const onScreen = d => !!root.querySelector(`.mg-day[data-date="${d}"], .col-h[data-date="${d}"]`)
 function focusLot(key) {
   if (state.changeFocus === key) { state.changeFocus = null; return render() }
-  const g = groupChanges([...marks().values()]).find(x => x.key === key)
+  const g = groupChanges(liveMarks(state.tasks)).find(x => x.key === key)
   if (!g) return
   state.changeFocus = key
   // bring the new dates on screen first (a lot can move by weeks)
@@ -601,7 +601,7 @@ function focusLot(key) {
 function decorateFocus() {
   const content = root.querySelector('.shell.desktop .content')
   if (!content || !state.showChanges || !state.changeFocus) return
-  const g = groupChanges([...marks().values()]).find(x => x.key === state.changeFocus)
+  const g = groupChanges(liveMarks(state.tasks)).find(x => x.key === state.changeFocus)
   if (!g) { state.changeFocus = null; return }
   content.classList.add('chg-focus')
   for (const id of g.ids) content.querySelectorAll(`[data-id="${id}"], [data-ghost="${id}"]`).forEach(e => e.classList.add('chg-hot'))
