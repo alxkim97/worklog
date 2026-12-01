@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto'
 import { parse, need, answer, lotQuery, matchesLot, quickReply, helpCard } from '../lib/orbit.js'
 import { flexMessage } from '../lib/lineCards.js'
 import { lineSignatureOk } from '../lib/server.js'
-import { POST, isAlex } from '../api/orbit.js'
+import { POST, isAlex, isStranger, eventText, STRANGER_REPLY } from '../api/orbit.js'
 
 const TODAY = '2026-11-30' // a Monday
 const sheet = o => ({ source: 'sheet', status: 'pending', type: 'production', sheet_path: 'Tablets › Mix', section: 'tablets', ...o })
@@ -123,6 +123,103 @@ test('quick reply has short labels', () => {
   const q = quickReply()
   assert.ok(q.items.length <= 13)
   for (const i of q.items) assert.ok(i.action.label.length <= 20)
+  assert.deepEqual(q.items.map(i => i.action.label), ['Today', 'Tomorrow', 'This week', 'Next week', 'Pick a date', 'PV lots', 'Products', 'Tasks', 'Clashes', 'Help'])
+})
+
+test('quick reply: Pick a date is LINE’s calendar, opening on the day shown', () => {
+  const pick = quickReply({ kind: 'day', date: '2026-12-04' }, TODAY).items.find(i => i.action.label === 'Pick a date').action
+  assert.equal(pick.type, 'datetimepicker')
+  assert.equal(pick.mode, 'date')
+  assert.equal(pick.data, 'pick')
+  assert.equal(pick.initial, '2026-12-04')
+  assert.equal(quickReply({ kind: 'tasks' }, TODAY).items.find(i => i.action.type === 'datetimepicker').action.initial, TODAY)
+})
+
+test('quick reply: day card leads with Prev / Next day, other cards do not', () => {
+  const q = quickReply({ kind: 'day', date: '2026-12-04' }, TODAY)
+  assert.ok(q.items.length <= 13)
+  assert.deepEqual(q.items.slice(0, 2).map(i => i.action.label), ['◀ Prev day', 'Next day ▶'])
+  assert.deepEqual(q.items.slice(0, 2).map(i => i.action.data), ['day=2026-12-03', 'day=2026-12-05'])
+  assert.equal(q.items[0].action.type, 'postback')
+  assert.equal(q.items[0].action.displayText, 'Thu 3 Dec')
+  for (const i of q.items) assert.ok(i.action.label.length <= 20)
+  assert.ok(!quickReply({ kind: 'lot', q: 'x' }, TODAY).items.some(i => /Prev day|Next day/.test(i.action.label)))
+  // month edge
+  assert.equal(quickReply({ kind: 'day', date: '2026-12-01' }, TODAY).items[0].action.data, 'day=2026-11-30')
+})
+
+// ── Products menu ──
+const prodRows = [
+  ...rows,
+  sheet({ id: 'm1', product_name: 'Hashi kare salt 30x1.7g (08)#2', due_date: '2026-12-01' }),
+  sheet({ id: 'm2', product_name: 'Hashi kare salt 30x1.7g (09)#1', due_date: '2026-12-05' }),
+  sheet({ id: 'm3', product_name: 'Contac Pain 30g(02), MASAGA cream 12x30 g', due_date: '2026-12-02' }),
+  sheet({ id: 'm4', product_name: "Clovin cream 12x5g (04", due_date: '2026-12-03' }),
+  sheet({ id: 'm5', product_name: 'Cleanroom **', due_date: '2026-12-03' }),
+  sheet({ id: 'm6', product_name: "Lebrex 200 10x10's (02) PV2", type: 'pv_lot', lot_number: '02', due_date: '2026-09-01' }),
+]
+
+test('parse: products menu and its filters', () => {
+  assert.deepEqual(parse('products', TODAY), { kind: 'products', filter: 'all', q: '' })
+  assert.deepEqual(parse('Products', TODAY), { kind: 'products', filter: 'all', q: '' })
+  assert.deepEqual(parse('products pv', TODAY), { kind: 'products', filter: 'pv', q: '' })
+  assert.deepEqual(parse('products regular', TODAY), { kind: 'products', filter: 'regular', q: '' })
+  assert.deepEqual(parse('products cream', TODAY), { kind: 'products', filter: 'all', q: 'cream' })
+  assert.deepEqual(need({ kind: 'products' }, TODAY), { products: ['2026-09-01', '2027-08-27'] })
+})
+
+test('products card: PV apart from regular, names cleaned, one button each', () => {
+  const m = answer(parse('products', TODAY), prodRows, TODAY)
+  assert.deepEqual(m.sections.map(s => s.label), ['PV products · running or coming up', 'Regular products'])
+  const names = s => m.sections[s].rows.map(r => r.button.text)
+  assert.deepEqual(names(0), ['BANOCINORAL', 'Lebrex 200'])
+  assert.ok(names(1).includes('Hashi kare salt') && names(1).includes('Contac Pain') && names(1).includes('MASAGA cream') && names(1).includes('Clovin cream'))
+  assert.equal(names(1).filter(n => n === 'Hashi kare salt').length, 1) // lots and "#2" collapse into one
+  assert.ok(!names(1).some(n => /clean/i.test(n)))
+  assert.ok(!names(1).includes('BANOCINORAL')) // a PV product is not repeated under regular
+  assert.deepEqual(names(1), [...names(1)].sort((a, b) => a.localeCompare(b)))
+  for (const r of m.sections.flatMap(s => s.rows)) assert.ok(r.button.label.length <= 20)
+  assert.match(m.subtitle, /^\d+ products · 2 PV · \d+ regular$/)
+  assertValidFlex(flexMessage(m))
+  const f = flexMessage(m).contents.body.contents
+  assert.ok(JSON.stringify(f).includes('"type":"button"'))
+})
+
+test('products card: filters', () => {
+  const pv = answer(parse('products pv', TODAY), prodRows, TODAY)
+  assert.deepEqual(pv.sections.map(s => s.label), ['PV products · running or coming up'])
+  const reg = answer(parse('products regular', TODAY), prodRows, TODAY)
+  assert.deepEqual(reg.sections.map(s => s.label), ['Regular products'])
+  const cream = answer(parse('products cream', TODAY), prodRows, TODAY)
+  assert.deepEqual(cream.sections.flatMap(s => s.rows.map(r => r.button.text)), ['Clovin cream', 'MASAGA cream'])
+  const none = answer(parse('products zzzz', TODAY), prodRows, TODAY)
+  assert.equal(none.sections.length, 0)
+  assert.match(none.note, /No product matches "zzzz"/)
+  assertValidFlex(flexMessage(none))
+})
+
+test('products card: quick reply swaps in PV only / Regular only / All', () => {
+  const q = quickReply({ kind: 'products', filter: 'all', q: '' }, TODAY)
+  assert.ok(q.items.length <= 13)
+  assert.deepEqual(q.items.slice(0, 3).map(i => i.action.text), ['products pv', 'products regular', 'products'])
+  assert.ok(!q.items.some(i => i.action.label === 'Products'))
+})
+
+test('a product button’s text finds that product (pack sizes and apostrophes dropped)', () => {
+  const m = answer(parse("lebrex 200 10x10's", TODAY), prodRows, TODAY)
+  assert.notEqual(m.title, 'Nothing found')
+  assert.ok(m.sections[0].rows.every(r => r.name === "Lebrex 200 10x10's")) // both Lebrex lots, no other product
+  assert.deepEqual(lotQuery("Lebrex 200 10x10's"), { name: ['lebrex', '200'], pv: null, lot: null })
+  assert.deepEqual(lotQuery('p-400 500\'s').name, ['p-400'])
+  // a number beside a name: strength (200), lot (04) or either (90 / 4)
+  assert.deepEqual(lotQuery('lebrex 200'), { name: ['lebrex', '200'], pv: null, lot: null })
+  assert.deepEqual(lotQuery('banocinoral 04'), { name: ['banocinoral'], pv: null, lot: '04' })
+  assert.deepEqual(lotQuery('04'), { name: [], pv: null, lot: '04' })
+  const procoxib = { product_name: 'Procoxib 90 (02) PV2', lot_number: '02', source: 'sheet' }
+  assert.ok(matchesLot(procoxib, lotQuery('procoxib 90')))
+  assert.ok(matchesLot(procoxib, lotQuery('procoxib 2')))
+  assert.ok(!matchesLot(procoxib, lotQuery('procoxib 5')))
+  assert.equal(answer(parse('BANOCINORAL', TODAY), prodRows, TODAY).title, 'BANOCINORAL 50x1g')
 })
 
 // ── The webhook: signature + only Alex ──
@@ -148,6 +245,35 @@ test('only Alex’s own text messages are answered', () => {
   assert.ok(!isAlex(ev, ''))
 })
 
+test('postbacks from Alex: Pick a date and Prev / Next day', () => {
+  const pb = (data, params) => ({ type: 'postback', replyToken: 'r', postback: { data, ...(params && { params }) }, source: { type: 'user', userId: 'Ualex' } })
+  assert.equal(eventText(pb('pick', { date: '2026-12-15' })), '2026-12-15')
+  assert.equal(eventText(pb('day=2026-12-03')), '2026-12-03')
+  assert.equal(eventText(pb('pick')), null) // no date came back
+  assert.equal(eventText(pb('pick', { date: 'tomorrow' })), null)
+  assert.equal(eventText(pb('something=else')), null)
+  assert.equal(eventText({ type: 'message', message: { type: 'text', text: 'today' } }), 'today')
+  assert.ok(isAlex(pb('pick', { date: '2026-12-15' }), 'Ualex'))
+  assert.ok(isAlex(pb('day=2026-12-03'), 'Ualex'))
+  assert.ok(!isAlex(pb('pick'), 'Ualex'))
+  assert.ok(!isAlex({ ...pb('pick', { date: '2026-12-15' }), source: { type: 'user', userId: 'Ucoworker' } }, 'Ualex'))
+  assert.ok(!isAlex({ ...pb('pick', { date: '2026-12-15' }), source: { type: 'group', groupId: 'G', userId: 'Ualex' } }, 'Ualex'))
+  // a picked date asks for that day's card, as typing it would
+  assert.deepEqual(parse(eventText(pb('pick', { date: '2026-12-15' })), TODAY), { kind: 'day', date: '2026-12-15' })
+})
+
+test('strangers writing 1-to-1 get one fixed line; groups, follows and Alex do not', () => {
+  const msg = (userId, type = 'user') => ({ type: 'message', replyToken: 'r', message: { type: 'text', text: 'hi' }, source: { type, userId } })
+  assert.ok(isStranger(msg('Ucoworker'), 'Ualex'))
+  assert.ok(isStranger({ ...msg('Ucoworker'), message: { type: 'sticker' } }, 'Ualex'))
+  assert.ok(!isStranger(msg('Ualex'), 'Ualex'))
+  assert.ok(!isStranger(msg('Ucoworker', 'group'), 'Ualex'))
+  assert.ok(!isStranger({ ...msg('Ucoworker'), type: 'follow' }, 'Ualex'))
+  assert.ok(!isStranger({ ...msg('Ucoworker'), replyToken: undefined }, 'Ualex'))
+  assert.ok(!isStranger(msg('Ucoworker'), '')) // no owner configured: answer nobody
+  assert.match(STRANGER_REPLY, /doesn't take messages/)
+})
+
 // Signed over the exact bytes, with Thai and odd spacing, as LINE sends them.
 function call(body, sig) {
   const raw = Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
@@ -166,7 +292,18 @@ test('webhook: verify call, strangers, bad signatures', async () => {
     assert.equal(await call('{"destination":"x",  "events":[] , "note":"วันนี้"}'), 200) // raw bytes, not re-serialised
     const stranger = { type: 'message', replyToken: 'r', message: { type: 'text', text: 'today' }, source: { type: 'user', userId: 'Ucoworker' } }
     assert.equal(await call({ events: [stranger] }), 200)
-    assert.equal(fetched, 0) // no reply, no database
+    assert.equal(fetched, 1) // one fixed line back to the stranger; no database
+    const sent = []
+    globalThis.fetch = async (url, init) => { sent.push({ url: String(url), body: JSON.parse(init.body) }); return { ok: true, json: async () => ({}) } }
+    assert.equal(await call({ events: [stranger] }), 200)
+    assert.equal(sent.length, 1)
+    assert.match(sent[0].url, /reply/)
+    assert.deepEqual(sent[0].body.messages, [{ type: 'text', text: STRANGER_REPLY }])
+    assert.equal(sent[0].body.replyToken, 'r')
+    const grp = { ...stranger, source: { type: 'group', groupId: 'G', userId: 'Ucoworker' } }
+    assert.equal(await call({ events: [grp, { type: 'follow', replyToken: 'r', source: { type: 'user', userId: 'Ucoworker' } }] }), 200)
+    assert.equal(sent.length, 1) // groups and follows stay silent
+    globalThis.fetch = async () => { fetched++; return { ok: true, json: async () => ({}) } }
     assert.equal(await call({ events: [] }, 'bad'), 401)
     delete process.env.LINE_CHANNEL_SECRET
     assert.equal(await call({ events: [] }), 401)

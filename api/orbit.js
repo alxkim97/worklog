@@ -11,8 +11,10 @@ import { flexMessage } from '../lib/lineCards.js'
 // The account is shared: Lotto Tracker Broadcasts on it and coworkers are
 // its friends. So every call must carry LINE's signature (X-Line-Signature,
 // checked with LINE_CHANNEL_SECRET), and only Alex's own 1-to-1 messages
-// (source.userId === LINE_USER_ID) get an answer. Everyone else, groups and
-// non-text messages are ignored silently. LINE always gets a 200 back for
+// (source.userId === LINE_USER_ID) get an answer (typed text, or a tap on
+// "Pick a date" / Prev day / Next day, which arrive as postbacks). Other people
+// writing 1-to-1 get one fixed line saying the account doesn't take messages;
+// groups, follows and other events are ignored silently. LINE always gets a 200 back for
 // a signed call, so it never retries or flags the webhook.
 // Env: LINE_CHANNEL_SECRET, LINE_CHANNEL_TOKEN, LINE_USER_ID, SUPABASE_*.
 
@@ -21,15 +23,33 @@ import { flexMessage } from '../lib/lineCards.js'
 // body before we can read it, so every signature check failed (2.11.0).
 // request.arrayBuffer() gives the untouched body.
 
-export const isAlex = (ev, alexId) => !!alexId && ev?.type === 'message' && ev.message?.type === 'text'
-  && ev.source?.type === 'user' && ev.source.userId === alexId && typeof ev.replyToken === 'string'
+// What a LINE event asks, as the text parse() understands, or null:
+//   a text message → its text
+//   a postback from "Pick a date" (data 'pick', params.date) or ◀ Prev day /
+//   Next day ▶ (data 'day=YYYY-MM-DD') → that date
+export function eventText(ev) {
+  if (ev?.type === 'message' && ev.message?.type === 'text') return ev.message.text
+  if (ev?.type === 'postback') {
+    const data = String(ev.postback?.data || '')
+    const m = data.match(/^day=(\d{4}-\d{2}-\d{2})$/)
+    const d = m ? m[1] : data === 'pick' ? ev.postback?.params?.date : null
+    return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : null
+  }
+  return null
+}
+
+const fromUser = ev => ev?.source?.type === 'user' && typeof ev.replyToken === 'string'
+export const isAlex = (ev, alexId) => !!alexId && fromUser(ev) && ev.source.userId === alexId && eventText(ev) != null
+// Anyone else writing to the account 1-to-1 (coworkers, Lotto friends): one polite line.
+export const isStranger = (ev, alexId) => !!alexId && fromUser(ev) && ev.type === 'message' && ev.source.userId !== alexId
+export const STRANGER_REPLY = "This account doesn't take messages. Lotto results and WorkLog reminders arrive here automatically."
 
 export async function reply(text, supa, today) {
   const intent = parse(text, today)
   const n = need(intent, today)
   const tasks = Object.keys(n).length ? await loadFor(supa, n) : []
   const m = answer(intent, tasks, today)
-  return { ...flexMessage(m, { link: await viewUrl(supa) }), quickReply: quickReply() }
+  return { ...flexMessage(m, { link: await viewUrl(supa) }), quickReply: quickReply(intent, today) }
 }
 
 export async function POST(request) {
@@ -41,16 +61,19 @@ export async function POST(request) {
   try { events = JSON.parse(raw.toString('utf8')).events || [] } catch { return new Response('bad body', { status: 400 }) }
   const alexId = (env.LINE_USER_ID || '').trim()
   const mine = events.filter(ev => isAlex(ev, alexId))
+  for (const ev of events.filter(ev => isStranger(ev, alexId))) {
+    await replyLine(ev.replyToken, [{ type: 'text', text: STRANGER_REPLY }]).catch(() => {})
+  }
   if (mine.length) {
     const supa = adminClient()
     const today = bangkokToday()
     for (const ev of mine) {
       try {
-        await replyLine(ev.replyToken, [await reply(ev.message.text, supa, today)])
+        await replyLine(ev.replyToken, [await reply(eventText(ev), supa, today)])
       } catch (e) {
         // tell Alex rather than go quiet (the reply token is still unused
         // unless replyLine itself failed)
-        await replyLine(ev.replyToken, [{ type: 'text', text: `Orbit couldn't answer: ${String(e.message || e).slice(0, 300)}`, quickReply: quickReply() }]).catch(() => {})
+        await replyLine(ev.replyToken, [{ type: 'text', text: `Orbit couldn't answer: ${String(e.message || e).slice(0, 300)}`, quickReply: quickReply({}, today) }]).catch(() => {})
       }
     }
   }
