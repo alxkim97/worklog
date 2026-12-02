@@ -22,8 +22,11 @@ jobs:
     steps:
       - name: Re-sync the plan from the sheet
         # a failed sync still sends the digest from the 06:00 sync
+        # the secret is trimmed first: a pasted line break makes curl refuse the header
         run: |
-          curl -sS -m 90 -X POST -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/sync-sheet" || true
+          KEY=$(printf %s "$CRON_SECRET" | tr -d '\r\n\t ')
+          curl -sS -m 90 -X POST -H "Authorization: Bearer $KEY" "$BASE/api/sync-sheet" || true
       - name: Send the digest
         run: |
-          curl -sS -f -m 60 -X POST -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" -d '{"mode":"auto"}' "$BASE/api/digest"
+          KEY=$(printf %s "$CRON_SECRET" | tr -d '\r\n\t ')
+          curl -sS -f -m 60 -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"mode":"auto"}' "$BASE/api/digest"
