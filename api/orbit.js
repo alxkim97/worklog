@@ -25,12 +25,15 @@ import { flexMessage } from '../lib/lineCards.js'
 
 // What a LINE event asks, as the text parse() understands, or null:
 //   a text message → its text
-//   a postback from "Pick a date" (data 'pick', params.date) or ◀ Prev day /
-//   Next day ▶ (data 'day=YYYY-MM-DD') → that date
+//   a postback from "Pick a date" (data 'pick', params.date) or a card's
+//   ◀ / ▶ day (data 'day=YYYY-MM-DD') → that date
+//   a card's ◀ Week before / Week after ▶ (data 'week=YYYY-MM-DD') → 'week <date>'
 export function eventText(ev) {
   if (ev?.type === 'message' && ev.message?.type === 'text') return ev.message.text
   if (ev?.type === 'postback') {
     const data = String(ev.postback?.data || '')
+    const w = data.match(/^week=(\d{4}-\d{2}-\d{2})$/)
+    if (w) return `week ${w[1]}`
     const m = data.match(/^day=(\d{4}-\d{2}-\d{2})$/)
     const d = m ? m[1] : data === 'pick' ? ev.postback?.params?.date : null
     return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : null
@@ -49,7 +52,7 @@ export async function reply(text, supa, today) {
   const n = need(intent, today)
   const tasks = Object.keys(n).length ? await loadFor(supa, n) : []
   const m = answer(intent, tasks, today)
-  return { ...flexMessage(m, { link: await viewUrl(supa) }), quickReply: quickReply(intent, today) }
+  return { ...flexMessage(m, { link: await viewUrl(supa) }), quickReply: quickReply(intent, today, m) }
 }
 
 export async function POST(request) {

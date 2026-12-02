@@ -39,7 +39,7 @@ test('parse: days', () => {
     ['พรุ่งนี้', '2026-12-01'], ['yesterday', '2026-11-29'], ['fri', '2026-12-04'], ['Friday', '2026-12-04'],
     ['mon', TODAY], ['next mon', '2026-12-07'], ['next fri', '2026-12-11'], ['วันศุกร์', '2026-12-04'],
     ['4 dec', '2026-12-04'], ['Dec 4', '2026-12-04'], ['4/12', '2026-12-04'], ['4/12/2026', '2026-12-04'],
-    ['2026-12-04', '2026-12-04'], ['2 jan', '2027-01-02'], ['25 nov', '2026-11-25'],
+    ['2026-12-04', '2026-12-04'], ['tue 8 dec', '2026-12-08'], ['Friday 4/12', '2026-12-04'], ['2 jan', '2027-01-02'], ['25 nov', '2026-11-25'],
   ]) assert.deepEqual(parse(s, TODAY), { kind: 'day', date: d }, s)
 })
 
@@ -76,15 +76,18 @@ test('lot queries', () => {
 })
 
 test('answers are valid cards', () => {
-  for (const s of ['today', 'fri', 'this week', 'next week', 'pv lots', 'tasks', 'clashes', 'banocinoral', 'lot 04', 'nothing-like-this', 'help']) {
-    const m = answer(parse(s, TODAY), rows, TODAY)
-    assertValidFlex({ ...flexMessage(m), quickReply: quickReply() })
+  for (const s of ['today', 'fri', 'this week', 'next week', 'week 2026-12-20', 'pv lots', 'tasks', 'clashes', 'banocinoral', 'lot 04', 'nothing-like-this', 'help', 'more']) {
+    const intent = parse(s, TODAY)
+    const m = answer(intent, rows, TODAY)
+    assertValidFlex({ ...flexMessage(m), quickReply: quickReply(intent, TODAY, m) })
   }
 })
 
 test('day card: overdue only on today', () => {
   const m = answer(parse('today', TODAY), rows, TODAY)
-  assert.equal(m.title, 'Today · Mon 30 Nov')
+  assert.equal(m.eyebrow, 'Today')
+  assert.equal(m.title, 'Mon 30 Nov')
+  assert.match(m.alt, /^Today: /)
   assert.ok(m.sections.some(s => s.label === 'Overdue'))
   const wed = answer(parse('wed', TODAY), rows, TODAY)
   assert.ok(!wed.sections.some(s => s.label === 'Overdue'))
@@ -92,10 +95,11 @@ test('day card: overdue only on today', () => {
   assert.match(wed.alt, /Order standards/)
 })
 
-test('week card groups by lot and flags clashes', () => {
+test('week card groups by lot and flags clashes (two lots in one room)', () => {
   const m = answer(parse('next week', TODAY), rows, TODAY)
-  assert.equal(m.title, 'Next week')
-  assert.match(m.subtitle, /^Sun 6 Dec – Sat 12 Dec · 2 PV lots/)
+  assert.equal(m.eyebrow, 'Next week')
+  assert.equal(m.title, '6 – 12 Dec')
+  assert.match(m.subtitle, /^2 PV lots/)
   assert.ok(m.sections[0].rows.some(r => r.tone === 'warn'))
   assert.match(m.alt, /⚠ clash Tue/)
 })
@@ -119,11 +123,21 @@ test('tasks card', () => {
   assert.equal(m.subtitle, '3 open tasks · 1 overdue')
 })
 
-test('quick reply has short labels', () => {
-  const q = quickReply()
+test('quick reply: Pick a date, then what follows from the answer', () => {
+  assert.deepEqual(quickReply().items.map(i => i.action.label), ['Pick a date'])
+  const wed = parse('wed', TODAY)
+  const q = quickReply(wed, TODAY, answer(wed, rows, TODAY))
   assert.ok(q.items.length <= 13)
   for (const i of q.items) assert.ok(i.action.label.length <= 20)
-  assert.deepEqual(q.items.map(i => i.action.label), ['Today', 'Tomorrow', 'This week', 'Next week', 'Pick a date', 'PV lots', 'Products', 'Tasks', 'Clashes', 'Help'])
+  // the lots on that day; a tap asks for that lot
+  assert.deepEqual(q.items.map(i => i.action.label), ['Pick a date', 'BANOCINORAL PV1'])
+  assert.equal(q.items[1].action.text, 'BANOCINORAL PV1 04')
+  assert.equal(parse(q.items[1].action.text, TODAY).kind, 'lot')
+  // a week: its busy days, as day postbacks
+  const nw = parse('next week', TODAY)
+  const w = quickReply(nw, TODAY, answer(nw, rows, TODAY))
+  assert.deepEqual(w.items.slice(1).map(i => i.action.label), ['Tue 8', 'Wed 9', 'Thu 10'])
+  assert.equal(w.items[1].action.data, 'day=2026-12-08')
 })
 
 test('quick reply: Pick a date is LINE’s calendar, opening on the day shown', () => {
@@ -135,17 +149,51 @@ test('quick reply: Pick a date is LINE’s calendar, opening on the day shown', 
   assert.equal(quickReply({ kind: 'tasks' }, TODAY).items.find(i => i.action.type === 'datetimepicker').action.initial, TODAY)
 })
 
-test('quick reply: day card leads with Prev / Next day, other cards do not', () => {
-  const q = quickReply({ kind: 'day', date: '2026-12-04' }, TODAY)
-  assert.ok(q.items.length <= 13)
-  assert.deepEqual(q.items.slice(0, 2).map(i => i.action.label), ['◀ Prev day', 'Next day ▶'])
-  assert.deepEqual(q.items.slice(0, 2).map(i => i.action.data), ['day=2026-12-03', 'day=2026-12-05'])
-  assert.equal(q.items[0].action.type, 'postback')
-  assert.equal(q.items[0].action.displayText, 'Thu 3 Dec')
-  for (const i of q.items) assert.ok(i.action.label.length <= 20)
-  assert.ok(!quickReply({ kind: 'lot', q: 'x' }, TODAY).items.some(i => /Prev day|Next day/.test(i.action.label)))
+test('day card: ◀ / ▶ in the card footer are day postbacks', () => {
+  const m = answer(parse('fri', TODAY), rows, TODAY)
+  assert.deepEqual(m.nav.map(n => n.label), ['◀ Thu 3', 'Sat 5 ▶'])
+  assert.deepEqual(m.nav.map(n => n.data), ['day=2026-12-03', 'day=2026-12-05'])
+  const pills = flexMessage(m).contents.footer.contents.filter(c => c.action?.type === 'postback')
+  assert.equal(pills.length, 2)
+  assert.equal(pills[0].action.displayText, 'Thu 3 Dec')
   // month edge
-  assert.equal(quickReply({ kind: 'day', date: '2026-12-01' }, TODAY).items[0].action.data, 'day=2026-11-30')
+  assert.equal(answer(parse('1 dec', TODAY), rows, TODAY).nav[0].data, 'day=2026-11-30')
+  assert.ok(!answer(parse('tasks', TODAY), rows, TODAY).nav)
+})
+
+test('week card: ◀ / ▶ go a week at a time and come back as "week <date>"', () => {
+  const m = answer(parse('next week', TODAY), rows, TODAY)
+  assert.deepEqual(m.nav.map(n => n.data), ['week=2026-11-29', 'week=2026-12-13'])
+  assert.equal(eventText({ type: 'postback', postback: { data: 'week=2026-12-13' } }), 'week 2026-12-13')
+  assert.deepEqual(parse('week 2026-12-13', TODAY), { kind: 'week', which: 'at', from: '2026-12-13', to: '2026-12-19' })
+  assert.deepEqual(parse('week 2026-12-09', TODAY), parse('next week', TODAY))
+  assert.deepEqual(parse('week 2026-11-29', TODAY), parse('this week', TODAY))
+  const at = answer(parse('week 2026-12-13', TODAY), rows, TODAY)
+  assert.equal(at.eyebrow, 'Week')
+  assert.equal(at.title, '13 – 19 Dec')
+  assert.equal(answer(parse('week 2026-12-27', TODAY), rows, TODAY).title, '27 Dec – 2 Jan 2027')
+})
+
+test('more: the rest of the menu as tiles, Pick a date among them', () => {
+  assert.equal(parse('more', TODAY).kind, 'more')
+  const m = answer(parse('more', TODAY), rows, TODAY)
+  assert.deepEqual(m.sections[0].rows.map(r => r.button.label), ['Products', 'Your tasks', 'Clashes', 'Pick a date', 'Yesterday', 'Help'])
+  const flex = flexMessage(m)
+  assertValidFlex(flex)
+  assert.ok(JSON.stringify(flex).includes('"type":"datetimepicker"'))
+})
+
+test('pv lots: one swipe card per lot, with a step bar and an All steps button', () => {
+  const m = answer(parse('pv lots', TODAY), rows, TODAY)
+  const flex = flexMessage(m)
+  assert.equal(flex.contents.type, 'carousel')
+  assert.equal(flex.contents.contents.length, m.cards.length)
+  assert.ok(JSON.stringify(flex).length < 50000)
+  const bano = m.cards.find(c => c.title === 'BANOCINORAL 50x1g')
+  assert.equal(bano.eyebrow, 'PV1 · Lot 04')
+  assert.equal(parse(bano.nav[0].text, TODAY).kind, 'lot')
+  assert.ok(bano.sections[0].rows[0].bar.total >= 1)
+  assertValidFlex(flex)
 })
 
 // ── Products menu ──
@@ -170,7 +218,7 @@ test('parse: products menu and its filters', () => {
 
 test('products card: PV apart from regular, names cleaned, one button each', () => {
   const m = answer(parse('products', TODAY), prodRows, TODAY)
-  assert.deepEqual(m.sections.map(s => s.label), ['PV products · running or coming up', 'Regular products'])
+  assert.deepEqual(m.sections.map(s => s.label), ['PV · running or coming up', 'Regular'])
   const names = s => m.sections[s].rows.map(r => r.button.text)
   assert.deepEqual(names(0), ['BANOCINORAL', 'Lebrex 200'])
   assert.ok(names(1).includes('Hashi kare salt') && names(1).includes('Contac Pain') && names(1).includes('MASAGA cream') && names(1).includes('Clovin cream'))
@@ -179,17 +227,20 @@ test('products card: PV apart from regular, names cleaned, one button each', () 
   assert.ok(!names(1).includes('BANOCINORAL')) // a PV product is not repeated under regular
   assert.deepEqual(names(1), [...names(1)].sort((a, b) => a.localeCompare(b)))
   for (const r of m.sections.flatMap(s => s.rows)) assert.ok(r.button.label.length <= 20)
-  assert.match(m.subtitle, /^\d+ products · 2 PV · \d+ regular$/)
+  assert.match(m.title, /^\d+ products$/)
+  assert.match(m.subtitle, /^2 PV · \d+ regular · tap one/)
+  assert.ok(m.sections[0].rows.every(r => r.button.dark) && !m.sections[1].rows.some(r => r.button.dark))
   assertValidFlex(flexMessage(m))
-  const f = flexMessage(m).contents.body.contents
-  assert.ok(JSON.stringify(f).includes('"type":"button"'))
+  // tiles: boxes that send the product's name
+  const f = JSON.stringify(flexMessage(m).contents.body)
+  assert.ok(f.includes('"text":"Clovin cream"') && f.includes('"type":"message"'))
 })
 
 test('products card: filters', () => {
   const pv = answer(parse('products pv', TODAY), prodRows, TODAY)
-  assert.deepEqual(pv.sections.map(s => s.label), ['PV products · running or coming up'])
+  assert.deepEqual(pv.sections.map(s => s.label), ['PV · running or coming up'])
   const reg = answer(parse('products regular', TODAY), prodRows, TODAY)
-  assert.deepEqual(reg.sections.map(s => s.label), ['Regular products'])
+  assert.deepEqual(reg.sections.map(s => s.label), ['Regular'])
   const cream = answer(parse('products cream', TODAY), prodRows, TODAY)
   assert.deepEqual(cream.sections.flatMap(s => s.rows.map(r => r.button.text)), ['Clovin cream', 'MASAGA cream'])
   const none = answer(parse('products zzzz', TODAY), prodRows, TODAY)
@@ -198,11 +249,10 @@ test('products card: filters', () => {
   assertValidFlex(flexMessage(none))
 })
 
-test('products card: quick reply swaps in PV only / Regular only / All', () => {
-  const q = quickReply({ kind: 'products', filter: 'all', q: '' }, TODAY)
-  assert.ok(q.items.length <= 13)
-  assert.deepEqual(q.items.slice(0, 3).map(i => i.action.text), ['products pv', 'products regular', 'products'])
-  assert.ok(!q.items.some(i => i.action.label === 'Products'))
+test('products card: the filters sit in the card, minus the one shown', () => {
+  const all = answer(parse('products', TODAY), prodRows, TODAY)
+  assert.deepEqual(all.nav.map(n => n.text), ['products pv', 'products regular'])
+  assert.deepEqual(answer(parse('products pv', TODAY), prodRows, TODAY).nav.map(n => n.text), ['products regular', 'products'])
 })
 
 test('a product button’s text finds that product (pack sizes and apostrophes dropped)', () => {

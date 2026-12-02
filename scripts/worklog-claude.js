@@ -25,7 +25,7 @@ import { adminClient, bangkokToday, WEB } from '../lib/server.js'
 import { parse as parseOrbit, need as orbitNeed, answer as orbitAnswer } from '../lib/orbit.js'
 import { loadFor } from '../lib/orbitData.js'
 import { toPlain } from '../lib/messages.js'
-import { card, flexMessage } from '../lib/lineCards.js'
+import { flexMessage } from '../lib/lineCards.js'
 import { today, addDays, weekStart, weekday } from '../src/dates.js'
 import { autoDone, isOpen, isSheet, pvLots, searchTasks } from '../lib/rd.js'
 import { diffPlan, changeText } from '../lib/planDiff.js'
@@ -369,7 +369,7 @@ const commands = {
     const p = toPlain(m)
     console.log(`→ ${JSON.stringify(intent)} · ${rows.length} rows\n${p.title}\n${p.body}\n\nNotification: ${m.alt}`)
     if (!flags.apply) { console.log('\nDRY RUN — re-run with --apply to send this card to LINE.'); return }
-    console.log(JSON.stringify(await orbit('/api/line-push', { flex: card(m), altText: m.alt })))
+    console.log(JSON.stringify(await orbit('/api/line-push', { flex: flexMessage(m).contents, altText: m.alt })))
   },
 }
 

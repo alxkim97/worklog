@@ -4,9 +4,12 @@
 // production never hides a clash.
 import { state } from './store.js'
 import { today, addDays } from './dates.js'
-import { clashesOn } from '../lib/rd.js'
+import { clashesOn, splitOn } from '../lib/rd.js'
 
 export const dayClashes = d => (!d || d < today() ? [] : clashesOn(state.tasks, d))
+
+// Split day (R&D in more than one room): a quiet note, never an alert.
+export const daySplit = d => (!d || d < today() || dayClashes(d).length ? null : splitOn(state.tasks, d))
 
 export const clashTitle = d => dayClashes(d).map(c => c.text).join('\n')
 

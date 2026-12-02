@@ -5,9 +5,10 @@ import { card, VIEW_URL } from '../lib/lineCards.js'
 
 test('card buttons are pointed at the secret view link', () => {
   const c = card({ title: 'T', sections: [], alt: 'a' })
-  assert.equal(c.footer.contents[0].action.uri, VIEW_URL)
+  const open = () => c.footer.contents.at(-1).action.uri
+  assert.equal(open(), VIEW_URL)
   relink(c, `${WEB}/?v=abc123abc123abc123abc123`)
-  assert.equal(c.footer.contents[0].action.uri, `${WEB}/?v=abc123abc123abc123abc123`)
+  assert.equal(open(), `${WEB}/?v=abc123abc123abc123abc123`)
 })
 
 test('token compare', () => {

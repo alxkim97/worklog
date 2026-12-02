@@ -2,7 +2,7 @@ import { state, dayContent, groupByDept, holidayOf } from '../store.js'
 import { today, addDays, weekStart, monthStart, dayNum, monthYear, longDate, isWeekend } from '../dates.js'
 import { taskRow, productionBlock, noteList, empty, holidayTag } from '../components.js'
 import { esc, icon } from '../ui.js'
-import { clashTitle, dayClashes } from '../clashes.js'
+import { clashTitle, dayClashes, daySplit } from '../clashes.js'
 import { itemsOn, chip, ghostsOn, ghostChip } from '../activity.js'
 
 export const monthTitle = () => monthYear(state.cursor)
@@ -63,6 +63,7 @@ export function dayPanel(d) {
     </header>
     ${holidayTag(holidayOf(d))}
     ${dayClashes(d).map(c => `<p class="clash-note">${icon('alert', 15)} <b>Clash:</b> ${esc(c.text)}</p>`).join('')}
+    ${daySplit(d) ? `<p class="split-note">${esc(daySplit(d).text)}</p>` : ''}
     ${mine.length ? `<div class="list">${mine.map(x => taskRow(x, { showDate: false })).join('')}</div>` : empty('Nothing of yours on this day.', '🌿')}
     ${production.length ? `<h3 class="sub">${icon('factory', 16)} Production</h3>${productionBlock(production)}` : ''}
     <h3 class="sub">${icon('note', 16)} Notes</h3>

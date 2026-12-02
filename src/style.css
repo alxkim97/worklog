@@ -962,6 +962,7 @@ button.sum-row:hover { background: var(--surface-2); }
 .clash-line .cl-what { font-size: 13px; font-weight: 550; }
 .clash-note { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 12px; padding: 8px 10px; border-radius: 10px; background: var(--amber-weak); font-size: 13px; }
 .clash-note .ico { color: var(--amber); margin-top: 1px; }
+.split-note { margin: 0 0 12px; color: var(--text3); font-size: 12.5px; }
 @media (max-width: 859px) {
   .sum-grid { grid-template-columns: minmax(0, 1fr); }
   .sum-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

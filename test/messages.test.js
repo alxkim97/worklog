@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildDigest, planChangeMessage, reminderMessage, toPlain, dayList, product } from '../lib/messages.js'
 import { flexMessage } from '../lib/lineCards.js'
-import { pvLots } from '../lib/rd.js'
+import { pvLots, clashesOn, splitOn } from '../lib/rd.js'
 
 const sheet = o => ({ source: 'sheet', status: 'pending', type: 'production', sheet_path: 'Tablets › Mix', section: 'tablets', ...o })
 const own = o => ({ source: 'manual', type: 'task', status: 'pending', ...o })
@@ -39,6 +39,9 @@ const live = [
 test('dayList and product names', () => {
   assert.equal(dayList(['2026-12-09', '2026-12-08']), 'Tue 8, Wed 9 Dec')
   assert.equal(dayList(['2026-12-04']), 'Fri 4 Dec')
+  assert.equal(dayList(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14']), 'Tue 8 – Fri 11, Mon 14 Dec')
+  assert.equal(dayList(['2026-12-30', '2026-12-31', '2027-01-01']), 'Wed 30 Dec – Fri 1 Jan 2027')
+  assert.equal(dayList(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-04']), 'Mon 30 Nov – Wed 2, Fri 4 Dec')
   assert.deepEqual(product("Lebrex 200 10x10's (03) PV2"), { name: "Lebrex 200 10x10's", pv: 'PV2' })
 })
 
@@ -54,7 +57,7 @@ test('Fri 4 Dec digest: one PV step, the sheet note small, production left out',
   assertValidFlex(flexMessage(m))
 })
 
-test('Mon 7 Dec: week ahead grouped by lot, clash days on one line', () => {
+test('Mon 7 Dec: week ahead grouped by lot, split days on one quiet line', () => {
   const m = buildDigest(live, '2026-12-07')
   assert.equal(m.title, 'Week of Mon 7 Dec')
   // 7 Dec 2026 is a company holiday (calendar; the fixture has no sheet row that day)
@@ -65,12 +68,12 @@ test('Mon 7 Dec: week ahead grouped by lot, clash days on one line', () => {
     { label: 'Dispensing', now: 'Tue 8 Dec' }, { label: 'Mix', now: 'Wed 9 Dec' }, { label: 'Capsule', now: 'Thu 10, Fri 11 Dec' },
   ])
   assert.deepEqual(rows.find(r => r.name === 'BANOCINORAL 50x1g').lines, [{ label: 'Fill Liquid', now: 'Tue 8, Wed 9 Dec' }])
-  assert.equal(rows.at(-1).text, '⚠ Tue 8, Wed 9 Dec: 2 PV steps on the same day')
-  assert.equal(m.alt, 'This week: BANOCINORAL PV1 Fill Liquid · Lebrex 200 PV2 Dispensing → Capsule · ⚠ clash Tue, Wed')
+  assert.deepEqual(rows.at(-1), { text: 'Split days Tue 8, Wed 9 Dec: R&D in more than one room', tone: 'muted' })
+  assert.equal(m.alt, 'This week: BANOCINORAL PV1 Fill Liquid · Lebrex 200 PV2 Dispensing → Capsule')
   assertValidFlex(flexMessage(m))
 })
 
-test('weekday digest with every kind: R&D line, tasks, meeting, clash, overdue', () => {
+test('weekday digest with every kind: R&D line, tasks, meeting, split day, overdue', () => {
   const TUE = '2026-11-24'
   const tasks = [
     bano(TUE, { step: 'Mix', section: 'liquid' }),
@@ -85,11 +88,27 @@ test('weekday digest with every kind: R&D line, tasks, meeting, clash, overdue',
   assert.deepEqual(m.sections.map(s => s.label), ['PV steps', 'R&D line', 'Your tasks', 'Meetings', undefined, 'Overdue'])
   assert.equal(m.sections[1].rows[0].name, 'Hashi syrup 60 mL')
   assert.equal(m.sections[1].rows[0].pv, null)
-  assert.equal(m.sections[4].rows[0].text, '⚠ Today: PV step and R&D-line run at once')
-  assert.equal(m.alt, 'Today: BANOCINORAL PV1 Mix · Lot 04 · R&D line Hashi syrup 60 mL Bottle · Lot 01 · Order HPLC columns · R&D weekly sync · ⚠ clash · 1 overdue')
+  assert.deepEqual(m.sections[4].rows[0], { text: 'Split day: Fill Liquid · line 2 + Liquid › R&D line › Bottle', tone: 'muted' })
+  assert.equal(m.alt, 'Today: BANOCINORAL PV1 Mix · Lot 04 · R&D line Hashi syrup 60 mL Bottle · Lot 01 · Order HPLC columns · R&D weekly sync · 1 overdue')
   assert.ok(!JSON.stringify(m).includes('Ramol') && !JSON.stringify(m).includes('Done thing'))
   assertValidFlex(flexMessage(m))
   assert.match(toPlain(m).body, /• BANOCINORAL 50x1g · PV1 · Mix · Lot 04/)
+})
+
+test('two lots in one room clash; one lot over two rooms is a split day', () => {
+  const D = '2027-01-11'
+  const proc = (o) => sheet({ type: 'pv_lot', product_name: "Procoxib 120 3x10's (02) PV2", lot_number: '02', due_date: D, ...o })
+  const split = [proc({ id: 1, step: 'Mix', sheet_path: 'Mix · line 1' }), proc({ id: 2, step: 'Tab', sheet_path: 'Tab · line 3', product_name: "Procoxib 120 3x10's (02) PV2/Slug" })]
+  assert.deepEqual(clashesOn(split, D), [])
+  assert.equal(splitOn(split, D).text, 'Split day: Mix · line 1 + Tab · line 3')
+  const same = [...split, proc({ id: 3, step: 'Mix', sheet_path: 'Mix · line 1', product_name: 'LEBREX 200 (05) PV1', lot_number: '05' })]
+  const c = clashesOn(same, D)
+  assert.equal(c.length, 1)
+  assert.equal(c[0].room, 'Mix · line 1')
+  assert.equal(c[0].tasks.length, 2)
+  const m = buildDigest(same, D)
+  assert.ok(m.sections.some(s => s.rows.some(r => r.tone === 'warn' && /^⚠ Today: 2 lots in Mix · line 1/.test(r.text))))
+  assert.ok(!JSON.stringify(m).includes('Split day'))
 })
 
 test('weekend: friendly note, or nothing when switched off', () => {

@@ -107,8 +107,16 @@ test('dayLines groups a day like the digest and shows clashes + notes', () => {
   const out = dayLines(tasks, [{ id: 'dddd4444', note_date: t0, content: 'QC audit' }], t0).join('\n')
   assert.match(out, /PV steps\n.*PROCOXIB.*\n.*LEBREX/)
   assert.match(out, /My tasks\n.*Write PV report/)
-  assert.match(out, /! Clash: 2 PV steps/)
+  assert.match(out, /Split day: Coat \+ Blister/)
+  assert.doesNotMatch(out, /Clash/)
   assert.match(out, /Notes\n.*QC audit/)
+})
+
+test('dayLines: two lots in the same room is a clash', () => {
+  const tasks = [pv(), pv({ id: 'cccc3333', product_name: 'LEBREX 200 PV1' })]
+  const out = dayLines(tasks, [], t0).join('\n')
+  assert.match(out, /! Clash: 2 lots in /)
+  assert.doesNotMatch(out, /Split day/)
 })
 
 // ── shared selectors moved to lib/rd.js ──
