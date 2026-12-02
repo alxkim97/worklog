@@ -8,6 +8,8 @@ import { reminderFor, remindLabel } from './reminders.js'
 import { checklistProgress } from './checklists.js'
 
 // hidden on finished steps you never ticked (past plan steps count as done)
+// Company holiday on a day: a solid grey block with its name (lib/holidays.js)
+export const holidayTag = h => h ? `<div class="hol-tag" title="Company holiday · ${esc(h.name)}${h.from === 'calendar' ? ' (company calendar)' : ''}"><b>Holiday</b><span>${esc(h.name)}</span></div>` : ''
 export const clFlag = t => { const p = checklistProgress(t); return p && (p.started || t.status !== 'done') ? `<span class="flag cl${p.done === p.total ? ' full' : ''}" title="PV checklist">${icon('check', 11)}${p.done}/${p.total}</span>` : '' }
 const bell = t => { const r = reminderFor(t); return r ? `<span class="has-bell" title="Reminder: ${esc(remindLabel(r.days))}${r.auto ? ' (PV default)' : ''}">${icon('bell', 13)}</span>` : '' }
 

@@ -1,6 +1,6 @@
-import { state, dayContent } from '../store.js'
+import { state, dayContent, holidayOf } from '../store.js'
 import { today, addDays, weekStart, monthStart, weekday, dayNum, isWeekend, shortDate, fromStr } from '../dates.js'
-import { productionBlock, deptColor } from '../components.js'
+import { productionBlock, deptColor, holidayTag } from '../components.js'
 import { esc, icon } from '../ui.js'
 import { clashTitle } from '../clashes.js'
 import { itemsOn, card, block, ghostsOn, ghostCard } from '../activity.js'
@@ -39,8 +39,9 @@ export function renderWeek({ isPhone } = {}) {
     return { ...c, items, prod: c.production.filter(p => !items.includes(p)) }
   })
   const isEmpty = c => !c.items.length && !c.prod.length && !c.notes.length
-  // Empty weekend days shrink to a narrow strip so the working days get the width.
-  const cols = days.map((d, i) => isWeekend(d) && isEmpty(content[i]) ? 'minmax(56px, .3fr)' : 'minmax(0, 1fr)').join(' ')
+  // Empty weekend days shrink to a narrow strip so the working days get the width
+  // (a holiday keeps its width: its name is shown).
+  const cols = days.map((d, i) => isWeekend(d) && !holidayOf(d) && isEmpty(content[i]) ? 'minmax(56px, .3fr)' : 'minmax(0, 1fr)').join(' ')
   const layer = { all: 'All production', pv: 'PV + R&D line', sheet: 'Production only', off: 'Mine only' }[state.prefs.production]
   // Production layer: the production runs are the point, so they start open.
   const prodOnly = state.prefs.production === 'sheet'
@@ -51,21 +52,23 @@ export function renderWeek({ isPhone } = {}) {
       ${days.map((d, i) => {
         const { items, prod, notes } = content[i]
         const weekend = isWeekend(d)
+        const hol = holidayOf(d)
         const emptyDay = isEmpty(content[i])
         const clash = clashTitle(d)
         const showMonth = dayNum(d) === 1 || i === 0
         return `
-          <section class="col${d === t ? ' is-today' : ''}${weekend ? ' weekend' : ''}${emptyDay ? ' empty-day' : ''}${clash ? ' has-clash' : ''}">
+          <section class="col${d === t ? ' is-today' : ''}${weekend ? ' weekend' : ''}${hol ? ' holiday' : ''}${emptyDay ? ' empty-day' : ''}${clash ? ' has-clash' : ''}">
             <header class="col-h" data-act="day" data-date="${d}" title="Open ${esc(shortDate(d))} in Month">
               <small>${esc(weekday(d))}</small><b>${dayNum(d)}</b>${showMonth ? `<small>${esc(fromStr(d).toLocaleString('en-GB', { month: 'short' }))}</small>` : ''}
               ${clash ? `<span class="clash-badge" title="Clash — ${esc(clash)}" aria-label="Clash: ${esc(clash)}">!</span>` : ''}
               <button type="button" class="icon-btn small add-day" data-act="new" data-date="${d}" aria-label="Add on ${esc(shortDate(d))}">${icon('plus', 16)}</button>
             </header>
             <div class="col-b">
+              ${holidayTag(hol)}
               ${ghostsOn(d).map(ghostCard).join('')}
               ${items.map(card).join('')}
               ${notes.map(n => `<div class="note-pill">${icon('note', 13)} ${esc(n.content)}</div>`).join('')}
-              ${emptyDay ? `<p class="col-empty">${weekend ? '—' : prodOnly ? 'No production' : 'Nothing for R&amp;D'}</p>` : ''}
+              ${emptyDay && !hol ? `<p class="col-empty">${weekend ? '—' : prodOnly ? 'No production' : 'Nothing for R&amp;D'}</p>` : ''}
             </div>
             ${prod.length ? `
               <button type="button" class="col-prod" data-act="week-prod" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} production">
@@ -82,7 +85,7 @@ export function renderWeek({ isPhone } = {}) {
 export const phoneTitle = () => fromStr(state.cursor).toLocaleString('en-GB', { month: 'long' }) + (state.cursor.slice(0, 4) === today().slice(0, 4) ? '' : ` ${state.cursor.slice(0, 4)}`)
 
 function pickerDay(d, t, cur, { out = false, letter = false } = {}) {
-  const cls = ['pd', out && 'out', d === t && 'is-today', d === cur && 'sel'].filter(Boolean).join(' ')
+  const cls = ['pd', out && 'out', d === t && 'is-today', d === cur && 'sel', holidayOf(d) && 'holiday'].filter(Boolean).join(' ')
   return `<button type="button" class="${cls}" data-act="pday" data-date="${d}">${letter ? `<small>${esc(weekday(d).slice(0, 1))}</small>` : ''}<span class="n">${dayNum(d)}</span><span class="dots">${deptDots(itemsOn(d))}</span></button>`
 }
 
@@ -104,15 +107,17 @@ function renderPhonePlan() {
     const items = itemsOn(d)
     const prod = production.filter(p => !items.includes(p))
     const nothing = !items.length && !notes.length && !prod.length
-    if (nothing && d !== t && d !== cur) return ''
+    const hol = holidayOf(d)
+    if (nothing && !hol && d !== t && d !== cur) return ''
     return `
       <section class="pday${d === t ? ' is-today' : ''}">
         <div class="pdate"><small>${esc(weekday(d))}</small><b>${dayNum(d)}</b></div>
         <div class="pevs">
+          ${holidayTag(hol)}
           ${items.map(block).join('')}
           ${notes.map(n => `<div class="note-pill">${icon('note', 13)} ${esc(n.content)}</div>`).join('')}
           ${prod.length ? `<details class="prod-fold"${state.prefs.production === 'sheet' ? ' open' : ''}><summary>${icon('factory', 14)} Production <b>${prod.length}</b><span class="fold-dots">${deptDots(prod)}</span></summary>${productionBlock(prod)}</details>` : ''}
-          ${nothing ? '<p class="col-empty">Nothing planned</p>' : ''}
+          ${nothing && !hol ? '<p class="col-empty">Nothing planned</p>' : ''}
         </div>
       </section>`
   }).join('')

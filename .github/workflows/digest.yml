@@ -1,0 +1,27 @@
+# The 08:05 Orbit digest on LINE, PC on or off.
+# Vercel Hobby cron can only fire "some time within the hour", so the exact
+# time comes from here. api/digest claims the day, so the desktop app and the
+# Vercel cron fallback (09:00–09:59) won't send it twice.
+# Needs the repo secret CRON_SECRET (same value as Vercel's).
+# GitHub may start a scheduled run some minutes late, and pauses schedules in
+# a repo with no commits for 60 days (re-enable under Actions).
+name: Morning digest
+
+on:
+  schedule:
+    - cron: '5 1 * * *' # 01:05 UTC = 08:05 Bangkok
+  workflow_dispatch:
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      BASE: https://worklog-mauve.vercel.app
+    steps:
+      - name: Re-sync the plan from the sheet
+        # a failed sync still sends the digest from the 06:00 sync
+        run: curl -sS -m 90 -X POST -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/sync-sheet" || true
+      - name: Send the digest
+        run: curl -sS -f -m 60 -X POST -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" -d '{"mode":"auto"}' "$BASE/api/digest"

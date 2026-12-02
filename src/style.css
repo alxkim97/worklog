@@ -1297,3 +1297,18 @@ img.logo, .logo { box-shadow: none; }
 .search-earlier span { font-weight: 600; letter-spacing: 0; }
 .search-reset { text-align: center; margin: -6px 0 0; }
 @media print { .search-filters { display: none !important; } }
+
+/* ── Company holidays (lib/holidays.js): the day greyed, its name in a solid block ── */
+.mg-day.holiday, .col.holiday, .col.holiday .col-h { background: var(--surface-2); }
+.mg-day.holiday:hover { background: var(--surface-3); }
+.hol-tag { display: flex; gap: 5px; align-items: baseline; min-width: 0; padding: 3px 7px; border-radius: 6px; background: var(--surface-3); color: var(--text2); font-size: 11.5px; line-height: 1.3; }
+.hol-tag b { flex: none; font-weight: 700; color: var(--text); }
+.hol-tag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col .hol-tag, .pevs .hol-tag, .dp-head + .hol-tag { flex-wrap: wrap; }
+.col .hol-tag span, .pevs .hol-tag span, .dp-head + .hol-tag span { white-space: normal; }
+.dp-head + .hol-tag { margin-bottom: 10px; font-size: 13px; padding: 6px 10px; }
+.md.holiday:not(.is-today) { background: var(--side-3); color: var(--side-mute); }
+.pd.holiday:not(.sel) { background: var(--surface-2); }
+.pd.holiday:not(.sel) .n { color: var(--text3); }
+.wg-day.holiday { background: var(--surface-3); }
+.ag-hol b { color: var(--side-ink); font-weight: 650; margin-right: 4px; }

@@ -61,6 +61,24 @@ test('PV lots, lot numbers, multi-line cells, junk', () => {
   assert.ok(!parsed.some(t => /^(Clean|\d+)$/.test(t.product_name)))
 })
 
+test('a row of a PV lot without its "PV" mark joins the lot (2 Dec 2026 Banocinoral)', () => {
+  const s = [
+    ['', '', 'DECEMBER/2026'],
+    row('', ['1', '', '', '', ''], ['2', '', '', '', ''], ['3', '', '', '', ''], ['4', '', '', '', ''], ['5', '', '', '', '']),
+    row('Fill Liquid', day('1', ''), day('2', 'ตั้งเครื่อง BANOCINORAL 50x1g (04)'), day('2', 'BANOCINORAL 50x1g (04) PV1'), day('2', 'BANOCINORAL 50x1g (04) PV1/Cal เครื่องชั่ง')),
+    row('', day('1', 'Kul-da 10g (04)'), day('1', 'BANOCINORAL 50x1g (05)'), day('1', 'BANOCINORAL 50x1g (04) Slug เช้า')),
+  ]
+  const t = Object.fromEntries(parseSheet(s).map(x => [x.sheet_ref, x]))
+  const setup = t['2026-12-02|liquid|Fill Liquid|2|ตั้งเครื่อง BANOCINORAL 50x1g (04)']
+  assert.equal(setup.type, 'pv_lot', 'same product + lot as a PV1 row')
+  assert.equal(setup.product_name, 'BANOCINORAL 50x1g (04) PV1/ตั้งเครื่อง', 'named like its twins, Thai kept as a note')
+  assert.equal(setup.title, '[Fill Liquid] BANOCINORAL 50x1g (04) PV1/ตั้งเครื่อง')
+  assert.equal(t['2026-12-03|liquid|Fill Liquid|1|BANOCINORAL 50x1g (04) Slug เช้า'].product_name, 'BANOCINORAL 50x1g (04) PV1/Slug เช้า', 'words after the lot become the note')
+  assert.equal(t['2026-12-01|liquid|Fill Liquid|1|Kul-da 10g (04)'].type, 'production', 'same lot, other product')
+  assert.equal(t['2026-12-02|liquid|Fill Liquid|1|BANOCINORAL 50x1g (05)'].type, 'production', 'same product, other lot')
+  assert.equal(t['2026-12-04|liquid|Fill Liquid|2|BANOCINORAL 50x1g (04) PV1/Cal เครื่องชั่ง'].product_name, 'BANOCINORAL 50x1g (04) PV1/Cal เครื่องชั่ง', 'real PV rows untouched')
+})
+
 test('batch-count rows are not mistaken for week headers', () => {
   // If the Packing counts row (12, 12, 13, 9, 10…) were read as a week
   // header, the December rows would shift. They don't:

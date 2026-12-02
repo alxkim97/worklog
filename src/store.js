@@ -2,6 +2,7 @@
 import { today, addDays } from './dates.js'
 import { DEPTS, deptRank, STEPS } from '../lib/depts.js'
 import { isSheet, isRdLine, isOpen, startOf, onDay, pvLots as sharedPvLots, searchResults as sharedResults } from '../lib/rd.js'
+import { isHolidayRow, holidayOn } from '../lib/holidays.js'
 
 const PREFS_KEY = 'wl_prefs'
 const CACHE_KEY = 'wl_cache'
@@ -78,7 +79,11 @@ export const isProduction = t => isSheet(t) && t.type !== 'pv_lot'
 export const isTracked = t => !isProduction(t)
 export const isOverdue = t => isTracked(t) && isOpen(t) && !!t.due_date && t.due_date < today()
 
+// Company holiday on day d: { name, from } or null (lib/holidays.js)
+export const holidayOf = d => holidayOn(state.tasks, d)
+
 export function visible(t) {
+  if (isHolidayRow(t)) return false // the sheet's holiday name: a day mark, not production
   if (state.prefs.hiddenDepts.includes(t.section || 'other')) return false
   if (isProduction(t)) return ['all', 'sheet'].includes(state.prefs.production) || (state.prefs.production === 'pv' && isRdLine(t))
   if (isSheet(t)) return state.prefs.production !== 'off'
@@ -134,4 +139,4 @@ export function counts() {
 
 // PV lots and search: shared logic in lib/rd.js (also used by the CLI).
 export const pvLots = () => sharedPvLots(state.tasks, today())
-export const searchResults = () => sharedResults(state.tasks, state.search, { kind: state.searchKind, when: state.searchWhen, today: today() })
+export const searchResults = () => sharedResults(state.tasks.filter(t => !isHolidayRow(t)), state.search, { kind: state.searchKind, when: state.searchWhen, today: today() })

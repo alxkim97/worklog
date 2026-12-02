@@ -1,6 +1,7 @@
 // `npm run demo` swaps this in for data.js (vite.config.js alias): same
 // exports, fake in-memory data — for design work without touching Supabase.
 import { today, addDays, isWeekend } from './dates.js'
+import { COMPANY_HOLIDAYS } from '../lib/holidays.js'
 
 const user = { id: 'demo-user', email: 'alex@apm.demo' }
 const session = { user, access_token: 'demo' }
@@ -24,6 +25,11 @@ function build() {
   for (let d = -21; d <= 35; d++) {
     const date = addDays(t, d)
     if (isWeekend(date)) continue
+    // a company holiday: the sheet greys the day out and writes its name across it
+    if (COMPANY_HOLIDAYS[date]) {
+      tasks.push({ id: id(), source: 'sheet', type: 'production', status: 'pending', priority: 'normal', title: `[Coat] ${COMPANY_HOLIDAYS[date]}`, product_name: COMPANY_HOLIDAYS[date], section: 'tablets', step: 'Coat', due_date: date, start_date: null, lot_number: null, sheet_ref: `${date}|hol`, sheet_path: 'Coat', notes: null, created_at: now(), updated_at: now() })
+      continue
+    }
     let k = Math.abs(d * 7 + 3)
     for (const dept of ['disp', 'tablets', 'cream', 'liquid', 'packing']) {
       const count = dept === 'tablets' ? 3 : dept === 'packing' ? 1 : 2

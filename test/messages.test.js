@@ -57,7 +57,8 @@ test('Fri 4 Dec digest: one PV step, the sheet note small, production left out',
 test('Mon 7 Dec: week ahead grouped by lot, clash days on one line', () => {
   const m = buildDigest(live, '2026-12-07')
   assert.equal(m.title, 'Week of Mon 7 Dec')
-  assert.equal(m.subtitle, 'Nothing for R&D today · 2 PV lots this week')
+  // 7 Dec 2026 is a company holiday (calendar; the fixture has no sheet row that day)
+  assert.equal(m.subtitle, 'Holiday today · วันออกพรรษา · 2 PV lots this week')
   const rows = m.sections.find(s => s.label === 'Week ahead').rows
   const lx = rows.find(r => r.name === "Lebrex 200 10x10's")
   assert.deepEqual(lx.lines, [

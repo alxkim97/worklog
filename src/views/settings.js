@@ -64,11 +64,12 @@ export function renderSettings({ isPhone }) {
         ${seg('digest-daily', state.digest?.daily === false ? 'off' : 'on', [['on', 'Every morning'], ['off', 'Off']])}
         <button class="btn ghost small" data-act="digest-test" title="Send today’s digest to LINE now">Send today’s now</button>
       </div>
-      <label class="setting-label">Weekends</label>
-      ${seg('digest-weekend', state.digest?.weekend === false ? 'off' : 'on', [['on', 'Enjoy-your-weekend note'], ['off', 'Nothing']])}
+      <label class="setting-label">Weekends and company holidays</label>
+      ${seg('digest-weekend', state.digest?.weekend === false ? 'off' : 'on', [['on', 'Day-off note'], ['off', 'Nothing']])}
       <label class="setting-label" for="remind-time">Time (digest and reminders)</label>
       <input type="time" id="remind-time" class="time-input" value="${esc(p.remindTime)}">
-      <label class="setting-label">When the plan moves a PV or R&amp;D-line step (next 14 days; later ones as one line)</label>
+      <p class="muted small">LINE gets the digest at 08:05 from the server, PC on or off. This time is for the Windows pop-up and reminders; the PC sends the LINE card only if the server hasn’t yet.</p>
+      <label class="setting-label">When the plan moves a PV or R&amp;D-line step</label>
       ${seg('change-alerts', p.changeAlerts === false ? 'off' : 'on', [['on', 'Notify me'], ['off', 'Just list it on Today']])}
       <label class="setting-label">Extra heads-up before each PV step</label>
       ${seg('pv-remind', p.pvRemind == null ? 'off' : String(p.pvRemind), [['off', 'Off (digest covers it)'], ['1', '1 day before'], ['2', '2 days'], ['3', '3 days']])}

@@ -10,9 +10,12 @@ import { addDays } from '../src/dates.js'
 //  - the desktop app at 08:30 (Bearer <user JWT>), body { mode: 'auto' }:
 //    sends unless today's digest already went out; { mode: 'test' } always sends.
 //  - the CLI (Bearer CRON_SECRET), body { mode: 'auto' | 'test' }.
-//  - Vercel Cron (Bearer CRON_SECRET, vercel.json), a fallback for days the PC
-//    is off: sends only if nothing went out yet today. (Hobby cron runs some
-//    time within its hour, so it's scheduled after 08:30, not at it.)
+//  - GitHub Actions at 08:05 Bangkok (Bearer CRON_SECRET,
+//    .github/workflows/digest.yml): the main send, PC on or off. It re-syncs
+//    the sheet first. GitHub can start a scheduled run some minutes late.
+//  - Vercel Cron (Bearer CRON_SECRET, vercel.json), the last fallback: sends
+//    only if nothing went out yet today. (Hobby cron runs some time within its
+//    hour, 09:00–09:59 Bangkok.)
 // Settings: worklog_settings rows 'digest' { daily, weekend } (the app's
 // switches) and 'digest_sent' { day } (written here). SETUP.md part F.
 

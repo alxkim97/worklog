@@ -1,6 +1,6 @@
 import { isConfigured, WEB_URL } from './config.js'
 import { getSession, onAuthChange, isMember, fetchTasks, fetchNotes, lastSyncRun, triggerSync, updateTask, addNote, deleteNote, signOut } from './data.js'
-import { state, savePrefs, cacheData, restoreCache, clearCache, counts, isProduction, isSheet, isTracked, isOpen, visible, byImportance } from './store.js'
+import { state, savePrefs, cacheData, restoreCache, clearCache, counts, isProduction, isSheet, isTracked, isOpen, visible, byImportance, holidayOf } from './store.js'
 import { today, addDays, addMonths, timeAgo } from './dates.js'
 import { esc, icon, toast, closeTopModal, modalOpen, openModal } from './ui.js'
 import { deptColor as deptColorOf } from './components.js'
@@ -283,7 +283,7 @@ function miniMonth() {
   const wk = state.view === 'week' ? weekStart(state.cursor) : null
   const cells = Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i)).map(d => {
     const colors = [...new Set(itemsOn(d).map(x => x.section || 'rd'))].slice(0, 3)
-    const cls = ['md', d.slice(0, 7) !== first.slice(0, 7) && 'out', d === t && 'is-today', wk && d >= wk && d <= addDays(wk, 6) && 'in-range'].filter(Boolean).join(' ')
+    const cls = ['md', d.slice(0, 7) !== first.slice(0, 7) && 'out', d === t && 'is-today', holidayOf(d) && 'holiday', wk && d >= wk && d <= addDays(wk, 6) && 'in-range'].filter(Boolean).join(' ')
     return `<button type="button" class="${cls}" data-act="mini-day" data-date="${d}" aria-label="${esc(shortDate(d))}">${dayNum(d)}${colors.length && d !== t ? `<span class="dots">${colors.map(k => `<i style="--c:${deptColorOf(k)}"></i>`).join('')}</span>` : ''}</button>`
   }).join('')
   return `
@@ -300,7 +300,8 @@ function sideAgenda() {
   return `<div class="agenda">${[t, addDays(t, 1)].map(d => {
     const items = itemsOn(d)
     return `<div class="ag-day"><h5 class="${d === t ? 'now' : ''}"><span>${esc(relDay(d))}</span><span>${relHint(d)}</span></h5>
-      ${items.length ? items.map(agendaItem).join('') : `<p class="ag-none">${isWeekend(d) ? 'Weekend' : 'Nothing for R&amp;D'}</p>`}</div>`
+      ${holidayOf(d) ? `<p class="ag-none ag-hol"><b>Holiday</b> ${esc(holidayOf(d).name)}</p>` : ''}
+      ${items.length ? items.map(agendaItem).join('') : holidayOf(d) ? '' : `<p class="ag-none">${isWeekend(d) ? 'Weekend' : 'Nothing for R&amp;D'}</p>`}</div>`
   }).join('')}
   ${undated.length ? `<details class="ag-undated"><summary>No date <b>${undated.length}</b></summary>${undated.map(agendaItem).join('')}</details>` : ''}</div>`
 }

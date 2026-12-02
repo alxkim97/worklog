@@ -4,7 +4,7 @@
 // new data (the 'storage' event); it also refetches on its own now and then.
 // Week | Month switch in the title bar; below ~300×260 the pills turn into
 // dots (CSS), so it still reads at taskbar-thumbnail size.
-import { state, restoreCache, groupByDept, dayContent, isTracked, isOpen, visible, byImportance, startOf, onDay, isRdLine } from './store.js'
+import { state, restoreCache, groupByDept, dayContent, isTracked, isOpen, visible, byImportance, startOf, onDay, isRdLine, holidayOf } from './store.js'
 import { getSession, fetchTasks, fetchNotes } from './data.js'
 import { isConfigured } from './config.js'
 import { today, addDays, addMonths, weekStart, monthStart, dayNum, isWeekend, relDay, fromStr, shortDate } from './dates.js'
@@ -42,8 +42,9 @@ function cell(d, { month, t, max }) {
   const { mine, production } = dayContent(d)
   const groups = groupByDept(production)
   const clash = dayClashes(d).length > 0
-  const cls = ['wg-day', month && d.slice(0, 7) !== month && 'out', d === t && 'is-today', isWeekend(d) && 'weekend', hasRd(d) && 'has-rd', clash && 'clash'].filter(Boolean).join(' ')
-  const tip = [...(clash ? ['⚠ Clash — see WorkLog'] : []), ...mine.map(label), ...groups.map(g => `${g.dept.label} ${g.tasks.length}`)].join('\n')
+  const hol = holidayOf(d)
+  const cls = ['wg-day', month && d.slice(0, 7) !== month && 'out', d === t && 'is-today', isWeekend(d) && 'weekend', hol && 'holiday', hasRd(d) && 'has-rd', clash && 'clash'].filter(Boolean).join(' ')
+  const tip = [...(hol ? [`Holiday · ${hol.name}`] : []), ...(clash ? ['⚠ Clash — see WorkLog'] : []), ...mine.map(label), ...groups.map(g => `${g.dept.label} ${g.tasks.length}`)].join('\n')
   return `
     <button type="button" class="${cls}" data-date="${d}" title="${esc(tip)}">
       <span class="wg-num">${dayNum(d)}${clash ? '<b class="wg-clash" aria-label="Clash">!</b>' : ''}</span>
