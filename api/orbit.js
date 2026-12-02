@@ -25,15 +25,21 @@ import { flexMessage } from '../lib/lineCards.js'
 
 // What a LINE event asks, as the text parse() understands, or null:
 //   a text message → its text
-//   a postback from "Pick a date" (data 'pick', params.date) or a card's
-//   ◀ / ▶ day (data 'day=YYYY-MM-DD') → that date
+//   a day on the calendar card or a card's ◀ / ▶ day (data 'day=YYYY-MM-DD'),
+//   or LINE's old wheel picker on cards still in the chat (data 'pick',
+//   params.date) → that date
 //   a card's ◀ Week before / Week after ▶ (data 'week=YYYY-MM-DD') → 'week <date>'
+//   "Pick a date" / the calendar's ◀ / ▶ month (data 'month=YYYY-MM') → 'month <YYYY-MM>',
+//   (data 'cal') → 'calendar' (this month)
 export function eventText(ev) {
   if (ev?.type === 'message' && ev.message?.type === 'text') return ev.message.text
   if (ev?.type === 'postback') {
     const data = String(ev.postback?.data || '')
     const w = data.match(/^week=(\d{4}-\d{2}-\d{2})$/)
     if (w) return `week ${w[1]}`
+    const mo = data.match(/^month=(\d{4}-\d{2})$/)
+    if (mo) return `month ${mo[1]}`
+    if (data === 'cal') return 'calendar'
     const m = data.match(/^day=(\d{4}-\d{2}-\d{2})$/)
     const d = m ? m[1] : data === 'pick' ? ev.postback?.params?.date : null
     return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : null

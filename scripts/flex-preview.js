@@ -17,14 +17,21 @@ const RAD = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, xxl: 20 }
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const px = (v, map) => (v == null ? null : map && v in map ? `${map[v]}px` : v)
 
+// Icons and images live on worklog-mauve.vercel.app/orbit/; draw the local copies.
+const localImg = url => String(url).replace(/^https:\/\/worklog-mauve\.vercel\.app\/orbit\//, pathToFileURL(join(ROOT, 'public', 'orbit')).href + '/')
+
 function node(n, parent) {
   const st = []
-  const inRow = parent === 'horizontal'
-  const flex = n.flex ?? (inRow ? 1 : 0)
+  const inRow = parent === 'horizontal' || parent === 'baseline'
+  const flex = n.flex ?? (inRow && n.type !== 'icon' ? 1 : 0)
   if (n.type !== 'separator') st.push(flex === 0 ? 'flex:0 0 auto' : `flex:${flex} 1 0;min-width:0`)
   if (n.margin) st.push(`margin-${inRow ? 'left' : 'top'}:${px(n.margin, GAP)}`)
+  if (n.type === 'icon') return `<img src="${localImg(n.url)}" style="${st.join(';')};width:${px(n.size || 'md', SIZE)};height:${px(n.size || 'md', SIZE)};align-self:center">`
+  if (n.type === 'image') return `<img src="${localImg(n.url)}" style="${st.join(';')};width:${px(n.size || 'md', SIZE)};height:auto;align-self:center">`
   if (n.type === 'box') {
-    st.push(`display:flex;flex-direction:${n.layout === 'horizontal' ? 'row' : 'column'}`)
+    st.push(`display:flex;flex-direction:${n.layout === 'horizontal' || n.layout === 'baseline' ? 'row' : 'column'}`)
+    if (n.layout === 'baseline') st.push('align-items:center')
+    if (n.alignItems) st.push(`align-items:${n.alignItems}`)
     if (n.spacing) st.push(`gap:${px(n.spacing, GAP)}`)
     for (const k of ['paddingAll', 'paddingTop', 'paddingBottom', 'paddingStart', 'paddingEnd']) {
       if (n[k] == null) continue
@@ -35,6 +42,8 @@ function node(n, parent) {
     if (n.cornerRadius) st.push(`border-radius:${px(n.cornerRadius, RAD)}`)
     if (n.width) st.push(`width:${n.width};flex:0 0 ${n.width}`)
     if (n.height) st.push(`height:${n.height}`)
+    // an empty box in a row (the colour bar) stretches to the row's height, as on LINE
+    else if (inRow && !(n.contents || []).length) st.push('align-self:stretch')
     if (n.justifyContent) st.push(`justify-content:${n.justifyContent}`)
     if (n.layout === 'horizontal') st.push('align-items:flex-start')
     if (n.action) st.push('cursor:pointer')
@@ -78,16 +87,17 @@ function page(q, out) {
   .cards{display:flex;gap:8px;overflow:hidden}
   .bub{background:#fff;border-radius:17px;overflow:hidden;flex:0 0 auto;display:flex;flex-direction:column}
   .qr{display:flex;gap:6px;overflow:hidden;padding:8px 10px;background:rgba(255,255,255,.55)}
-  .qr span{flex:0 0 auto;font-size:13px;font-weight:600;padding:8px 12px;border-radius:999px;background:#fff;border:1px solid #6d4aff;color:#6d4aff;white-space:nowrap}
+  .qr span{flex:0 0 auto;font-size:13px;font-weight:600;padding:8px 12px;border-radius:999px;background:#fff;border:1px solid #6d4aff;color:#6d4aff;white-space:nowrap;display:flex;align-items:center;gap:6px}
+  .qr span img{width:24px;height:24px;margin:-4px 0 -4px -6px}
   .in{background:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;color:#999;font-size:13px;border-top:1px solid #e6e6e6}
   .in .b{flex:1;background:#f2f2f2;border-radius:999px;padding:7px 12px}
   .rm img{display:block;width:100%}
   .bar{text-align:center;font-size:12px;color:#777;padding:6px;background:#fff;border-top:1px solid #eee}
   </style><div class="ph"><div class="top">‹ Orbit</div><div class="chat"><div class="me">${esc(q)}</div>
   <div class="bot"><div class="ava">O</div><div class="cards">${cards}</div></div></div>
-  <div class="qr">${qr.items.map(i => `<span>${esc(i.action.label)}</span>`).join('')}</div>
+  <div class="qr">${qr.items.map(i => `<span>${i.imageUrl ? `<img src="${localImg(i.imageUrl)}">` : ''}${esc(i.action.label)}</span>`).join('')}</div>
   <div class="in"><span>☰</span><span class="b">Aa</span></div>
-  <div class="rm"><img src="${pathToFileURL(join(ROOT, 'assets', 'orbit-menu.png')).href}"></div><div class="bar">Orbit menu ▾</div></div>`
+  <div class="rm"><img src="${pathToFileURL(process.env.ORBIT_MENU || join(ROOT, 'assets', 'orbit-menu.png')).href}"></div><div class="bar">Orbit menu ▾</div></div>`
 }
 
 const [outDir, ...asks] = process.argv.slice(2)

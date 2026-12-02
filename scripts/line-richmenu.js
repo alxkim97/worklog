@@ -1,6 +1,7 @@
 // Orbit's menu panel on LINE (a "rich menu"): six tiles under the chat —
-// Today, Tomorrow, This week, Next week, PV lots, More. A tap sends that word,
-// as if typed, and api/orbit.js answers it.
+// Today, Calendar, This week, Next week, PV lots, More. A tap sends that word,
+// as if typed, and api/orbit.js answers it ("calendar" = this month's
+// calendar card; Tomorrow moved to the More card, 261202).
 //
 // The Orbit account is shared (Lotto Tracker broadcasts, coworkers are
 // friends), so the menu is linked to Alex's LINE user only, never set as the
@@ -24,7 +25,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const NAME = 'orbit-menu'
 const W = 1600, H = 540
 // Must match the grid in scripts/orbit-menu/menu.html (3 x 2).
-const TILES = [['Today', 'today'], ['Tomorrow', 'tomorrow'], ['This week', 'this week'], ['Next week', 'next week'], ['PV lots', 'pv lots'], ['More', 'more']]
+const TILES = [['Today', 'today'], ['Calendar', 'calendar'], ['This week', 'this week'], ['Next week', 'next week'], ['PV lots', 'pv lots'], ['More', 'more']]
 
 function loadEnv() {
   const file = join(ROOT, '.env.local')

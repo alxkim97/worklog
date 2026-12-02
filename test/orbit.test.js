@@ -140,13 +140,65 @@ test('quick reply: Pick a date, then what follows from the answer', () => {
   assert.equal(w.items[1].action.data, 'day=2026-12-08')
 })
 
-test('quick reply: Pick a date is LINE’s calendar, opening on the day shown', () => {
-  const pick = quickReply({ kind: 'day', date: '2026-12-04' }, TODAY).items.find(i => i.action.label === 'Pick a date').action
-  assert.equal(pick.type, 'datetimepicker')
-  assert.equal(pick.mode, 'date')
-  assert.equal(pick.data, 'pick')
-  assert.equal(pick.initial, '2026-12-04')
-  assert.equal(quickReply({ kind: 'tasks' }, TODAY).items.find(i => i.action.type === 'datetimepicker').action.initial, TODAY)
+test('quick reply: Pick a date opens Orbit’s calendar on the month shown, with icons', () => {
+  const item = quickReply({ kind: 'day', date: '2027-01-04' }, TODAY).items.find(i => i.action.label === 'Pick a date')
+  assert.equal(item.action.type, 'postback')
+  assert.equal(item.action.data, 'month=2027-01')
+  assert.equal(item.action.displayText, 'Pick a date')
+  assert.equal(item.imageUrl, 'https://worklog-mauve.vercel.app/orbit/q-calendar.png')
+  assert.equal(quickReply({ kind: 'tasks' }, TODAY).items[0].action.data, 'month=2026-11')
+  assert.equal(quickReply().items[0].action.data, 'cal')
+  assert.equal(eventText({ type: 'postback', postback: { data: 'cal' } }), 'calendar')
+  // every icon named in the strip is one that exists
+  for (const s of ['today', 'next week', 'pv lots', 'banocinoral', 'tasks', 'clashes', 'pick a date']) {
+    const intent = parse(s, TODAY)
+    for (const i of quickReply(intent, TODAY, answer(intent, rows, TODAY)).items) {
+      if (i.imageUrl) assert.match(i.imageUrl, /^https:\/\/worklog-mauve\.vercel\.app\/orbit\/q-[a-z]+\.png$/)
+    }
+  }
+})
+
+test('calendar: parse, month grid, today / dots / holidays, ◀ / ▶ months', () => {
+  for (const s of ['pick a date', 'calendar', 'cal', 'ปฏิทิน', 'this month', 'nov']) assert.deepEqual(parse(s, TODAY), { kind: 'cal', month: '2026-11' }, s)
+  assert.deepEqual(parse('dec', TODAY), { kind: 'cal', month: '2026-12' })
+  assert.deepEqual(parse('next month', TODAY), { kind: 'cal', month: '2026-12' })
+  assert.deepEqual(parse('january', TODAY), { kind: 'cal', month: '2027-01' })
+  assert.deepEqual(parse('march 2026', TODAY), { kind: 'cal', month: '2026-03' })
+  assert.deepEqual(parse('month 2027-02', TODAY), { kind: 'cal', month: '2027-02' })
+  assert.equal(parse('month 2027-13', TODAY).kind, 'lot')
+  assert.equal(parse('decor', TODAY).kind, 'lot')
+  assert.equal(eventText({ type: 'postback', postback: { data: 'month=2027-01' } }), 'month 2027-01')
+  assert.deepEqual(need({ kind: 'cal', month: '2026-12' }, TODAY), { range: ['2026-12-01', '2026-12-31'] })
+
+  const m = answer(parse('dec', TODAY), rows, TODAY)
+  assert.equal(m.title, 'December 2026')
+  assert.ok(m.noPick)
+  const weeks = m.sections[0].rows[0].month.weeks
+  assert.ok(weeks.every(w => w.length === 7))
+  const cells = weeks.flat()
+  assert.equal(cells.filter(Boolean).length, 31)
+  assert.equal(cells.findIndex(Boolean), 2) // 1 Dec 2026 is a Tuesday
+  const day = n => cells.find(c => c?.n === n)
+  assert.ok(day(2).dot && day(8).dot && !day(7).dot)
+  assert.ok(day(7).hol && day(31).hol && !day(10).hol) // company calendar
+  assert.match(m.note, /^Holidays: 7 วันออกพรรษา · 31 วันสิ้นปี$/)
+  assert.ok(day(6).weekend)
+  assert.deepEqual(m.nav.map(n => n.data), ['month=2026-11', 'month=2027-01'])
+  assert.deepEqual(m.nav.map(n => n.label), ['◀ Nov', 'Jan ▶'])
+  const nov = answer(parse('cal', TODAY), rows, TODAY)
+  assert.ok(nov.sections[0].rows[0].month.weeks.flat().find(c => c?.d === TODAY).today)
+
+  const flex = flexMessage(m)
+  assertValidFlex(flex)
+  assert.ok(JSON.stringify(flex).length < 26000)
+  const taps = []
+  const walk = n => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { if (n.action?.data?.startsWith('day=')) taps.push(n.action); Object.values(n).forEach(walk) } }
+  walk(flex.contents)
+  assert.equal(taps.length, 31)
+  assert.equal(taps[3].data, 'day=2026-12-04')
+  assert.equal(taps[3].displayText, 'Fri 4 Dec')
+  assert.deepEqual(parse(eventText({ type: 'postback', postback: { data: taps[3].data } }), TODAY), { kind: 'day', date: '2026-12-04' })
+  assert.ok(!quickReply(parse('dec', TODAY), TODAY, m).items.some(i => i.action.label === 'Pick a date'))
 })
 
 test('day card: ◀ / ▶ in the card footer are day postbacks', () => {
@@ -174,13 +226,16 @@ test('week card: ◀ / ▶ go a week at a time and come back as "week <date>"', 
   assert.equal(answer(parse('week 2026-12-27', TODAY), rows, TODAY).title, '27 Dec – 2 Jan 2027')
 })
 
-test('more: the rest of the menu as tiles, Pick a date among them', () => {
+test('more: the rest of the menu as icon tiles, Tomorrow first (Calendar is on the panel)', () => {
   assert.equal(parse('more', TODAY).kind, 'more')
   const m = answer(parse('more', TODAY), rows, TODAY)
-  assert.deepEqual(m.sections[0].rows.map(r => r.button.label), ['Products', 'Your tasks', 'Clashes', 'Pick a date', 'Yesterday', 'Help'])
+  assert.deepEqual(m.sections[0].rows.map(r => r.button.label), ['Tomorrow', 'Products', 'Your tasks', 'Clashes', 'Yesterday', 'Help'])
   const flex = flexMessage(m)
   assertValidFlex(flex)
-  assert.ok(JSON.stringify(flex).includes('"type":"datetimepicker"'))
+  const s = JSON.stringify(flex)
+  assert.ok(!s.includes('"type":"datetimepicker"'))
+  assert.equal(s.match(/"type":"image"/g).length, 6)
+  assert.ok(s.includes('https://worklog-mauve.vercel.app/orbit/i-tomorrow.png'))
 })
 
 test('pv lots: one swipe card per lot, with a step bar and an All steps button', () => {
