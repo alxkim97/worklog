@@ -194,6 +194,64 @@ create policy "members" on worklog_settings for all to authenticated
   using (is_worklog_member()) with check (is_worklog_member());
 ```
 
+## G — v2.16 08:05 digest timer (Supabase pg_cron)
+
+The 08:05 LINE digest comes from the database itself: pg_cron fires on the
+minute and pg_net calls the web app (GitHub's scheduler skipped its first
+08:05 run, 3 Dec 2026). 08:00 re-syncs the sheet, 08:05 sends the digest.
+`api/digest` claims the day, so the PC (its own time) and the Vercel cron
+(09:00–09:59) stay quiet once it has gone out. The CRON_SECRET (same value as
+Vercel's, in `.env.local`) lives in Supabase Vault, not in the job text.
+The project is shared with other apps: only jobs named `worklog-…` are WorkLog's.
+
+```sql
+create extension if not exists pg_cron;
+create extension if not exists pg_net with schema extensions;
+
+-- the secret, once (to change it later: vault.update_secret)
+select vault.create_secret('PASTE_CRON_SECRET_HERE', 'worklog_cron_secret',
+  'WorkLog CRON_SECRET for the 08:05 digest timer');
+
+-- 08:00 Bangkok (01:00 UTC): re-sync the plan from the sheet
+select cron.schedule('worklog-sync-0800', '0 1 * * *', $job$
+  select net.http_post(
+    url := 'https://worklog-mauve.vercel.app/api/sync-sheet',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization',
+      'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'worklog_cron_secret')),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000)
+$job$);
+
+-- 08:05 Bangkok (01:05 UTC): the digest
+select cron.schedule('worklog-digest-0805', '5 1 * * *', $job$
+  select net.http_post(
+    url := 'https://worklog-mauve.vercel.app/api/digest',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization',
+      'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'worklog_cron_secret')),
+    body := '{"mode":"auto"}'::jsonb,
+    timeout_milliseconds := 60000)
+$job$);
+```
+
+Check it (a test call now should answer "already sent today" once the
+day's digest is out):
+
+```sql
+select net.http_post(
+  url := 'https://worklog-mauve.vercel.app/api/digest',
+  headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization',
+    'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'worklog_cron_secret')),
+  body := '{"mode":"auto"}'::jsonb, timeout_milliseconds := 60000);
+-- a few seconds later:
+select status_code, content, created from net._http_response order by created desc limit 3;
+-- the timer's own history:
+select jobname, schedule, active from cron.job where jobname like 'worklog-%';
+select j.jobname, d.status, d.start_time from cron.job_run_details d
+  join cron.job j using (jobid) where j.jobname like 'worklog-%' order by d.start_time desc limit 6;
+```
+
+Turn it off: `select cron.unschedule('worklog-digest-0805'); select cron.unschedule('worklog-sync-0800');`
+
 ## Vercel environment variables (sheet sync)
 
 | Name | Value |
